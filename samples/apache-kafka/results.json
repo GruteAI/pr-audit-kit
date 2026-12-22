@@ -1,0 +1,1799 @@
+{
+  "repo": "apache/kafka",
+  "label": "Draft criteria, not approved. Retrospective, not verified.",
+  "verified": false,
+  "created_at": "2026-12-22T21:26:48+00:00",
+  "summary": {
+    "prs": 30,
+    "checked": 30,
+    "not_checked": 0,
+    "prs_with_unmet": 13,
+    "criteria": {
+      "met": 110,
+      "not_met": 18,
+      "cannot_tell": 31
+    },
+    "passed": {
+      "with_unmet": 13,
+      "known": 13,
+      "approved_and_green": 13,
+      "unknown_prs": []
+    }
+  },
+  "items": [
+    {
+      "pr": 24492,
+      "pr_url": "https://github.com/apache/kafka/pull/24492",
+      "story_key": "KAFKA-12707",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-12707",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When a KafkaProducer is configured with an invalid sasl.mechanism value (for example lowercase 'plain' instead of 'PLAIN'), the user gets a clear error message and an early exit, instead of the producer hanging and logging an uninformative connection-failure loop.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "Configuring a producer with sasl.mechanism=plain (lowercase instead of PLAIN) causes the failure to be reported early rather than the producer hanging and retrying connections in a loop.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "For client mode, `SaslChannelBuilder.configure` now throws a `ConfigException` for a built-in mechanism written in the wrong case, such as 'plain' (\"Did you mean 'PLAIN'?\"). This method runs when the client channel builder is created at producer construction (standard Kafka behaviour, not shown in the diff), so the failure surfaces immediately instead of as a connection retry loop; the new parameterized test confirms `configure` fails for 'plain'."
+        },
+        {
+          "id": "AC-2",
+          "text": "The error raised for the misconfigured sasl.mechanism has a message that names the sasl.mechanism setting and the invalid value provided.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The check throws `new ConfigException(SaslConfigs.SASL_MECHANISM, saslMechanism, ...)`. Kafka's standard three-argument constructor formats this as \"Invalid value <value> for configuration sasl.mechanism: ...\", so the message names both the setting and the invalid value. That format lives in Kafka's ConfigException and is not shown in the diff, and the new tests only assert the \"Did you mean\" hint."
+        },
+        {
+          "id": "AC-3",
+          "text": "A producer configured with a correctly written sasl.mechanism=PLAIN is not affected by the new validation and still starts normally.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`validateClientSaslMechanism` returns immediately when the value exactly matches a built-in mechanism, and `PlainSaslServer.PLAIN_MECHANISM` is \"PLAIN\", so the rest of client configure runs unchanged for that value. The new parameterized test `testValidateClientSaslMechanismAcceptsBuiltInMechanismWithExactCase` asserts PLAIN does not throw; the Python test named in the draft is not part of this Java change."
+        },
+        {
+          "id": "AC-4",
+          "text": "The error message is understandable to a user who has not read the code, and points toward the likely fix of correcting the sasl.mechanism value.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The new ConfigException uses the (name, value, message) constructor, which yields roughly \"Invalid value plain for configuration sasl.mechanism: SASL mechanism names are case-sensitive. Did you mean 'PLAIN'?\". That plainly flags the setting as invalid, names the offending value and suggests the corrected one. The test shows `configure` wraps it as the direct cause of a KafkaException, so the actionable text sits one level down in the standard 'Caused by' rather than needing deep stack-trace interpretation."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "wuqingjun",
+          "edoardocomar"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24736,
+      "pr_url": "https://github.com/apache/kafka/pull/24736",
+      "story_key": "KAFKA-20925",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-20925",
+      "diff_truncated": true,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "Every RPC except GetTelemetrySubscriptions, PushTelemetry and SaslHandshake gets a new version that uses request header v3. Interbroker RPCs may only use the new versions once a new metadata version is enabled. The client ID and client instance ID omission optimisation is not part of this work.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "Every RPC other than GetTelemetrySubscriptions, PushTelemetry and SaslHandshake has a new version that uses request header v3.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "The diff adds header-v3 versions for only five RPCs: AddPartitionsToTxn, CreateTopics, FindCoordinator, ListOffsets and OffsetForLeaderEpoch. Existing helpers such as produce, writeTxnMarkers and envelope header versions suggest other RPCs were converted earlier, but the diff does not show whether every remaining non-excluded RPC now has such a version."
+        },
+        {
+          "id": "AC-2",
+          "text": "GetTelemetrySubscriptions, PushTelemetry and SaslHandshake do not receive a new version as part of this change.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The diff bumps versions only for AddPartitionsToTxn, CreateTopics, FindCoordinator, ListOffsets and OffsetForLeaderEpoch. It does not touch the message JSON or the request classes for GetTelemetrySubscriptions, PushTelemetry or SaslHandshake, so none of the excluded RPCs gets a new version."
+        },
+        {
+          "id": "AC-3",
+          "text": "A new metadata version is introduced to gate use of the new interbroker RPC versions.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "The diff gates the new RPC versions on IBP_4_5_IV0, but it never defines that metadata version. Unchanged context lines (e.g. writeTxnMarkersRequestHeaderVersion) already reference it, so it may have been added in an earlier change, and this diff alone cannot show whether a new metadata version was introduced for this work."
+        },
+        {
+          "id": "AC-4",
+          "text": "When the new metadata version is not enabled, interbroker RPCs do not use the new header-v3 versions.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "ListOffsets and OffsetForLeaderEpoch follower requests, auto-topic CreateTopics and share FindCoordinator are now gated on IBP_4_5_IV0. But the production caller of the changed `AddPartitionsToTxnRequest.Builder.forBroker(\u2026, requestHeaderVersion)` is not shown, and `addPartitionsToTxnRequestHeaderVersion` is never used, so the diff does not show whether broker-side AddPartitionsToTxn is gated by metadata version."
+        },
+        {
+          "id": "AC-5",
+          "text": "When the new metadata version is enabled, interbroker RPCs can use the new header-v3 versions.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "The change gates the new versions on IBP_4_5_IV0 for ListOffsets and OffsetForLeaderEpoch from followers, CreateTopics from auto-creation, and share FindCoordinator. However, the broker-side caller of the changed AddPartitionsToTxnRequest.Builder.forBroker signature is not shown, and the new addPartitionsToTxn/listOffsets header-version methods are never used, so the diff alone cannot show this RPC (or the change as a whole) works at the new metadata version."
+        },
+        {
+          "id": "AC-6",
+          "text": "The client ID and client instance ID omission optimisation is not implemented in this change.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The diff only adds new RPC versions mapped to request header v3, plus metadata-version gating and builder plumbing. Nothing in it omits or alters the client ID or client instance ID in request headers; RequestHeader is still built with the client ID as before (e.g. \"client\" in tests)."
+        },
+        {
+          "id": "AC-7",
+          "text": "Existing RPC versions continue to use their previous header versions and behave as before.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "Each changed request schema keeps the old header for every existing version and maps only the new version to header v3 (e.g. AddPartitionsToTxn \"3-5\" \u2192 2 with \"6+\" \u2192 3; CreateTopics \"5-7\" \u2192 2; FindCoordinator \"3-6\" \u2192 2; ListOffsets \"6-11\" \u2192 2; OffsetForLeaderEpoch \"4\" \u2192 2). The existing ApiMessageTypeTest assertion for CreateTopics v5 \u2192 header 2 is kept, and older metadata versions still select the previous RPC versions (e.g. OffsetForLeaderEpoch 4, ListOffsets 11)."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "AndrewJSchofield"
+        ],
+        "bot_reviewers": [],
+        "ci": "failed"
+      }
+    },
+    {
+      "pr": 23483,
+      "pr_url": "https://github.com/apache/kafka/pull/23483",
+      "story_key": "KAFKA-20579",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-20579",
+      "diff_truncated": true,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "Compressed data is handled with dynamic allocation. The story gives no further detail, so the exact scope and behavior need to be confirmed before work starts.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "The code change introduces dynamic allocation in the code path that handles compressed data.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The diff makes ChunkedByteBufferOutputStream growable for compressed batches. On a short write, ensureCapacityFor obtains chunks on demand via the new non-blocking pool.tryAllocateChunksUpTo and falls back to ByteBuffer.allocate on the heap. It also removes the ConfigException that blocked compression with the incremental strategy, so the dynamic allocation is clearly tied to compressed data handling."
+        },
+        {
+          "id": "AC-2",
+          "text": "A person confirms that the implemented behavior matches what 'dynamic allocation for compressed data' was meant to achieve.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "This criterion requires a person to confirm that the behavior matches the intended meaning of 'dynamic allocation for compressed data', and the diff cannot provide that confirmation. The change adds growable chunked streams so the incremental allocation strategy supports compression, but whether that is what was meant needs human sign-off."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "Nikita-Shupletsov",
+          "junrao"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24635,
+      "pr_url": "https://github.com/apache/kafka/pull/24635",
+      "story_key": "KAFKA-21786",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21786",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "A MetadataRequest that includes a topic entry with both a zero topic ID and a null topic name must not cause a NullPointerException in the broker's metadata handling; the request must be handled without crashing.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "Handling a MetadataRequest that has a topic entry with a zero UUID and a null name does not throw a NullPointerException.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The fix filters null topic names out of the name-based topic set before authorization. That set is where a null name would hit topic-name validation or resource-pattern creation and throw. The added parameterized test sends a zero-UUID, null-name topic entry, with and without an authorizer, and checks that a normal response comes back without crashing."
+        },
+        {
+          "id": "AC-2",
+          "text": "The code path that builds the topic set from metadataRequest.topics (when not all-topics and not using topic IDs) handles null topic names without dereferencing them.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "In the non-all-topics, non-topic-ID branch, the change replaces `metadataRequest.topics.asScala.toSet` with `.filter(_ != null).toSet`, with a comment noting these topics are ignored. Null names are explicitly filtered out before the set reaches authorization or other code, and the added test exercises this by-name path with a null-named, zero-ID topic."
+        },
+        {
+          "id": "AC-3",
+          "text": "Existing behavior for MetadataRequests with valid topic names, valid topic IDs, or all-topics is unchanged.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The only production change adds `.filter(_ != null)` in the by-name branch, which removes nothing when every name is valid. The all-topics and topic-ID branches are untouched, so existing behavior for valid names, valid IDs and all-topics is preserved. The added test also checks that a named topic and a topic-ID lookup still return the expected results."
+        },
+        {
+          "id": "AC-4",
+          "text": "The response behavior for a topic entry with zero UUID and null name (error returned for that entry, entry ignored, or request rejected) is confirmed as the intended behavior.",
+          "drafted_method": "human",
+          "outcome": "met",
+          "reason": "The change deliberately ignores entries with a zero UUID and null name, which is one of the listed acceptable behaviors. It states this in a code comment and asserts it in a parameterized test covering the with- and without-authorizer paths and the by-name and by-ID lookup paths. Each case returns no top-level error and omits the unidentified entry."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "FrankYang0529",
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24496,
+      "pr_url": "https://github.com/apache/kafka/pull/24496",
+      "story_key": "KAFKA-21706",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21706",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "A Java version of GroupCoordinatorBaseRequestTest exists in the server module with only the helpers that DeleteGroupsRequestTest needs, and DeleteGroupsRequestTest is rewritten in Java on top of it. The existing Scala base class stays in place until all tests are migrated.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "A Java class GroupCoordinatorBaseRequestTest exists in the server module.",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "The change adds a server-module Java helper named GroupCoordinatorRequestHelper, not a class named GroupCoordinatorBaseRequestTest. No Java source file named GroupCoordinatorBaseRequestTest is added."
+        },
+        {
+          "id": "AC-2",
+          "text": "The Java GroupCoordinatorBaseRequestTest contains only the helpers that DeleteGroupsRequestTest needs, with no extra helpers for other tests.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "Every method in the new Java helper class is reachable from DeleteGroupsRequestTest. Some are called directly (createOffsetsTopic, createTopic, isUnstableApiEnabled, joinConsumerGroup, leaveGroup, deleteGroups, commitOffset, describeGroups); the rest (sync/join/heartbeat/leave sub-helpers and connectAndReceive) are used through those calls, so no unused helper was added."
+        },
+        {
+          "id": "AC-3",
+          "text": "DeleteGroupsRequestTest is rewritten in Java and extends the new Java GroupCoordinatorBaseRequestTest.",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "The Java DeleteGroupsRequestTest exists and the Scala version is deleted, but the new class extends nothing. It builds a `GroupCoordinatorRequestHelper` by composition, and no Java `GroupCoordinatorBaseRequestTest` is added for it to extend."
+        },
+        {
+          "id": "AC-4",
+          "text": "The migrated Java DeleteGroupsRequestTest compiles and its tests pass.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "The diff adds the Java test and helper, but there is no build or test output to show they compile or pass. Some calls would need checking against the actual APIs, for example passing `groupMetadataTopicConfigs()` to `cluster.createTopic`, so the diff alone does not settle it."
+        },
+        {
+          "id": "AC-5",
+          "text": "The migrated Java DeleteGroupsRequestTest covers the same scenarios as the original Scala DeleteGroupsRequestTest.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The Java DeleteGroupsRequestTest keeps both test cases (new and old consumer group protocol) and the same flow. That flow is: create the offsets topic, create the topic, join the non-empty group, then loop over all DELETE_GROUPS versions doing join/leave/delete with the same expected errors. The flow ends with the same commitOffset GROUP_ID_NOT_FOUND check or DescribedGroup DEAD assertion, so no scenario or assertion is dropped."
+        },
+        {
+          "id": "AC-6",
+          "text": "The existing Scala GroupCoordinatorBaseRequestTest is left in place and unchanged.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The diff deletes DeleteGroupsRequestTest.scala and adds two Java files under server/. It does not delete or modify the Scala GroupCoordinatorBaseRequestTest file, so that file stays in place unchanged."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24653,
+      "pr_url": "https://github.com/apache/kafka/pull/24653",
+      "story_key": "KAFKA-21811",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21811",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When a test sets a custom base directory through setBaseDirectory, KafkaClusterTestKit#close must not delete that directory, so the data can be reused (for example, restarting a cluster with existing data). The setDeleteOnClose flag is then no longer needed and can be removed.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "When a base directory is set via setBaseDirectory, KafkaClusterTestKit#close does not delete that directory or its contents.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "close() now runs the cleanup lambda, which calls nodes.deleteTemporaryBaseDirectory(). That method deletes the directory only when TestKitNodes created a temp directory because baseDirectory was null. A directory supplied through setBaseDirectory is therefore never deleted, and a new restart test confirms the data is kept."
+        },
+        {
+          "id": "AC-2",
+          "text": "When no base directory is set via setBaseDirectory, KafkaClusterTestKit#close still cleans up the temporary directory it created.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "When no base directory is set, TestKitNodes marks the temp directory as temporary. close() then calls cleanup.close(), which invokes nodes.deleteTemporaryBaseDirectory() and deletes that directory; the new testCloseDeletesDefaultBaseDir test asserts this."
+        },
+        {
+          "id": "AC-3",
+          "text": "A cluster can be restarted using the data left in a directory previously set via setBaseDirectory, without setDeleteOnClose(false) being called.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The change removes setDeleteOnClose entirely, and close() now deletes the base directory only when TestKitNodes created a temporary one. The new test testRestartClusterFromSpecificBaseDir formats and starts a cluster in a custom base directory and creates a topic. It then closes the cluster, restarts from the same directory without setDeleteOnClose, and confirms the topic is still there."
+        },
+        {
+          "id": "AC-4",
+          "text": "The setDeleteOnClose flag and its setter are removed from the test kit builder, and no remaining code references them.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The diff removes the `deleteOnClose` field, its initialization, the `setDeleteOnClose` setter and the constructor parameter/field from `KafkaClusterTestKit`. It also removes the only shown caller in `KRaftClusterTest`, and nothing in the diff still references the flag."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 23404,
+      "pr_url": "https://github.com/apache/kafka/pull/23404",
+      "story_key": "KAFKA-21049",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21049",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When retry.backoff.ms is configured as 0, the async consumer's application thread must not use a zero wait while waiting for assignment, fetch positions, or fetch progress, so that it does not spin in the poll loop without progress. Request retry semantics must remain unchanged.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "With retry.backoff.ms set to 0 and no fetch request in flight, FetchRequestManager.maximumTimeToWait() returns a positive value.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "The change never touches FetchRequestManager. It only floors the wait inside AsyncKafkaConsumer.pollForFetches, and the diff does not show what FetchRequestManager.maximumTimeToWait() returns when retry.backoff.ms is 0 and no fetch is in flight."
+        },
+        {
+          "id": "AC-2",
+          "text": "With retry.backoff.ms set to 0, AsyncKafkaConsumer.pollForFetches() does not pass a zero wait to FetchBuffer.awaitWakeup() while waiting for assignment, fetch positions, or fetch progress.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "With retry.backoff.ms=0, pollBackoffMs and maximumTimeToWaitMs are both floored at 1 ms, so the wait set for no assignment, missing positions, or unbuffered fetchable partitions is 1 ms rather than 0. A zero wait remains possible only when the poll timer itself is exhausted, and parameterized tests for all three states assert a 1 ms awaitWakeup timer."
+        },
+        {
+          "id": "AC-3",
+          "text": "With retry.backoff.ms set to 0, the outer poll loop does not repeat continuously without progress while waiting for fetch progress.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "In the fetch-progress branch (fetchable partitions with nothing buffered), pollForFetches now uses pollBackoffMs = max(1, retryBackoffMs) instead of retryBackoffMs. It also floors maximumTimeToWait at 1ms, so with retry.backoff.ms=0 the awaitWakeup wait is positive rather than zero. The NOTHING_BUFFERED parameterized test asserts the 1ms wait."
+        },
+        {
+          "id": "AC-4",
+          "text": "The minimum positive wait applies only where retryBackoffMs is used as an application-thread wait; the retry backoff used for request retries is unchanged and still honors a configured value of 0.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The 1 ms minimum is applied only through local variables (maximumTimeToWaitMs, pollBackoffMs) inside AsyncKafkaConsumer.pollForFetches, which compute the application thread's fetch-buffer wait. The retryBackoffMs field, request managers and request retry logic are untouched, so a configured request retry backoff of 0 is still honored."
+        },
+        {
+          "id": "AC-5",
+          "text": "When retry.backoff.ms is positive, the application-thread wait behavior is unchanged from current behavior.",
+          "drafted_method": "test",
+          "outcome": "not_met",
+          "reason": "The 1 ms floor on `applicationEventHandler.maximumTimeToWait()` applies regardless of `retry.backoff.ms`. When backoff is positive and the handler reports 0 (for example, a heartbeat or request is due now), the app thread now waits 1 ms where it previously waited 0, so positive-backoff wait behavior is not fully unchanged."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "frankvicky",
+          "FrankYang0529"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24681,
+      "pr_url": "https://github.com/apache/kafka/pull/24681",
+      "story_key": "KAFKA-21835",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21835",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When the list transactions command queries each broker and the same transaction id is returned more than once (for example because leadership moved between broker queries), the output lists that transaction id only once, in the same way the group coordinator's list groups command lists one response per group ID.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "When two or more brokers return a listing for the same transaction id, the list transactions output contains exactly one entry for that transaction id.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The list command now keys rows by transactional id with putIfAbsent, iterating brokers in id order, so a duplicated id yields exactly one row. A test covers ids listed by several brokers and asserts one row per id. ListTransactionsResult.all() is deduplicated the same way. The named test path differs, but the change itself shows the behavior."
+        },
+        {
+          "id": "AC-2",
+          "text": "Transactions with distinct transaction ids returned by different brokers all still appear in the output (no valid entries are dropped).",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "Both `ListTransactionsResult.all()` and the list command key listings by transactional id with `putIfAbsent`, so only repeated ids are collapsed and every distinct id from any broker is kept. The new tests confirm this: foo, bar and baz, returned by different brokers, all appear in the result and in the table rows."
+        },
+        {
+          "id": "AC-3",
+          "text": "Deduplication is keyed by transaction id, using a map from transaction id to a single listing, mirroring the approach used for listing groups by group ID.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "Both ListTransactionsResult.all() and TransactionsCommand's list command now collect listings into a LinkedHashMap keyed by transactionalId with putIfAbsent, so each id appears at most once. Brokers are still queried the same way, and allByBrokerId plus the per-row fields are unchanged. Brokers are only iterated in id order so the listing that is kept is deterministic."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "squah-confluent"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24712,
+      "pr_url": "https://github.com/apache/kafka/pull/24712",
+      "story_key": "KAFKA-21162",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21162",
+      "diff_truncated": true,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "After the topology manager logic was moved out of GroupCoordinatorService, the tests that exercise StreamsGroupTopologyDescriptionManager should live with that class rather than in GroupCoordinatorServiceTest, so the internal helpers can be made package private and the manager's public methods are directly unit tested.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "Tests in GroupCoordinatorServiceTest that exercise StreamsGroupTopologyDescriptionManager through internal helpers such as armBackoff and runOnce are removed from GroupCoordinatorServiceTest and moved to tests for StreamsGroupTopologyDescriptionManager.",
+          "drafted_method": "eval",
+          "outcome": "cannot_tell",
+          "reason": "The diff only deletes tests from GroupCoordinatorServiceTopologyDescriptionTest, and none of the deleted tests visibly call armBackoff or runOnce. It shows no StreamsGroupTopologyDescriptionManager test class receiving equivalent cases, and no changes to GroupCoordinatorServiceTest, so I can't confirm the tests were moved with the same behaviours covered."
+        },
+        {
+          "id": "AC-2",
+          "text": "The internal helpers armBackoff and runOnce are package private rather than public.",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "The diff only removes tests from GroupCoordinatorServiceTopologyDescriptionTest. It does not touch StreamsGroupTopologyDescriptionManager, so armBackoff and runOnce keep whatever visibility they already had. Nothing in the change makes them package private."
+        },
+        {
+          "id": "AC-3",
+          "text": "Every public method of StreamsGroupTopologyDescriptionManager has at least one unit test in the manager's own test class.",
+          "drafted_method": "eval",
+          "outcome": "cannot_tell",
+          "reason": "The diff only removes tests from GroupCoordinatorServiceTopologyDescriptionTest. It does not show the StreamsGroupTopologyDescriptionManager class, its public methods, or any dedicated manager test class, so it is impossible to confirm each public method is unit tested there."
+        },
+        {
+          "id": "AC-4",
+          "text": "Any plugin-related tests remaining in GroupCoordinatorServiceTest are not duplicates of the new manager unit tests; duplicates are removed.",
+          "drafted_method": "eval",
+          "outcome": "cannot_tell",
+          "reason": "The diff removes many plugin-related tests from GroupCoordinatorServiceTopologyDescriptionTest, but it does not include the new manager unit test file. Without it, I can't confirm that the remaining tests (persist stored/failed epoch, pre-validation back-off, heartbeat flag, describe and sensor tests) don't duplicate manager unit tests."
+        },
+        {
+          "id": "AC-5",
+          "text": "The moved and new tests, and the remaining GroupCoordinatorServiceTest tests, compile and pass.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "The diff only deletes tests from GroupCoordinatorServiceTopologyDescriptionTest and adjusts one heartbeat test. It does not show the destination test class with the moved or new tests, and gives no build or test-run evidence that anything compiles and passes."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "lucasbru",
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 23968,
+      "pr_url": "https://github.com/apache/kafka/pull/23968",
+      "story_key": "KAFKA-21365",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21365",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "A dedicated test file (in clients-integration-tests) exists that exercises the three deprecated subscribe methods taking a ConsumerRebalanceListener, so the team can be confident migrating to the new listener. It checks that the 1-arg callbacks are invoked on a real consumer under the CLASSIC and CONSUMER protocols (SubscriptionPattern only under CONSUMER), and that a null listener throws IllegalArgumentException. The file is self-contained so it can be deleted in 5.0.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "subscribe(Collection, ConsumerRebalanceListener) invokes the 1-arg rebalance callbacks on a real consumer using the CLASSIC protocol",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "testClassicConsumerSubscribeTopicsWithListener calls consumer.subscribe(List.of(topic), listener) on a real CLASSIC-protocol consumer. The listener implements only the 1-arg callbacks, and the test asserts that onPartitionsAssigned and onPartitionsRevoked receive the topic partition. The file and test names differ from the draft, but the behavior is covered."
+        },
+        {
+          "id": "AC-2",
+          "text": "subscribe(Collection, ConsumerRebalanceListener) invokes the 1-arg rebalance callbacks on a real consumer using the CONSUMER protocol",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "testAsyncConsumerSubscribeTopicsWithListener runs on a real cluster consumer with group.protocol=consumer. It calls subscribe(List.of(topic), listener) using a listener that overrides only the 1-arg callbacks, then asserts that onPartitionsAssigned and onPartitionsRevoked receive the expected partition. The test name differs from the draft, but the behavior matches the criterion."
+        },
+        {
+          "id": "AC-3",
+          "text": "subscribe(Pattern, ConsumerRebalanceListener) invokes the 1-arg rebalance callbacks on a real consumer using the CLASSIC protocol",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "testClassicConsumerSubscribePatternWithListener uses a real CLASSIC consumer and calls subscribe(Pattern.compile(topic), listener) with a listener that implements only the 1-arg callbacks. It asserts that onPartitionsAssigned and onPartitionsRevoked fire with the expected partition. The test name and file name differ from the draft, but the behavior the criterion asks for is exercised."
+        },
+        {
+          "id": "AC-4",
+          "text": "subscribe(Pattern, ConsumerRebalanceListener) invokes the 1-arg rebalance callbacks on a real consumer using the CONSUMER protocol",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "testAsyncConsumerSubscribePatternWithListener uses GroupProtocol.CONSUMER against a real cluster and calls consumer.subscribe(Pattern.compile(topic), listener) with a listener that only implements the 1-arg callbacks. It then asserts that onPartitionsAssigned and, after unsubscribe, onPartitionsRevoked were invoked with the expected partition. The test name and file name differ from the draft, but the behavior is covered."
+        },
+        {
+          "id": "AC-5",
+          "text": "subscribe(SubscriptionPattern, ConsumerRebalanceListener) invokes the 1-arg rebalance callbacks on a real consumer using the CONSUMER protocol",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "testAsyncConsumerSubscribeSubscriptionPatternWithListener calls subscribe(new SubscriptionPattern(topic), listener) on a real cluster consumer with the CONSUMER protocol. Its listener implements only the 1-arg callbacks, and the test asserts that onPartitionsAssigned and onPartitionsRevoked receive the expected partition. The file and test names differ from the draft, but the behavior is exercised."
+        },
+        {
+          "id": "AC-6",
+          "text": "The SubscriptionPattern subscribe test runs only for the CONSUMER protocol and is not run for CLASSIC",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The SubscriptionPattern listener test exists only as testAsyncConsumerSubscribeSubscriptionPatternWithListener, which uses CONSUMER, and it has no CLASSIC counterpart. The CLASSIC null-listener test does call subscribe(SubscriptionPattern, null), but it only asserts UnsupportedOperationException and is not a CLASSIC run of the SubscriptionPattern callback test."
+        },
+        {
+          "id": "AC-7",
+          "text": "Each of the three deprecated subscribe methods throws IllegalArgumentException when passed a null listener",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`testAsyncConsumerSubscribeWithNullListener` asserts that `subscribe(Collection, null)`, `subscribe(Pattern, null)` and `subscribe(SubscriptionPattern, null)` each throw IllegalArgumentException. The CLASSIC variant asserts the same for the first two, which fits the contract's note that SubscriptionPattern applies only under CONSUMER. The test lives in `PlaintextConsumerDeprecatedSubscribeTest` rather than the draft's file name, but the draft name is only a suggestion."
+        },
+        {
+          "id": "AC-8",
+          "text": "The tests live in a separate, self-contained test file in clients-integration-tests that can be deleted in 5.0 without affecting other tests",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The change adds only one new file, PlaintextConsumerDeprecatedSubscribeTest.java, under clients/clients-integration-tests, and its javadoc says to remove it in 5.0. It uses shared utilities like ClientsTestUtils but modifies no other files, and nothing depends on it, so deleting it would not affect other tests."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "adikou",
+          "FrankYang0529",
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24291,
+      "pr_url": "https://github.com/apache/kafka/pull/24291",
+      "story_key": "KAFKA-21472",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21472",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "Calling Consumer#subscribe(topics) after Consumer#subscribe(topics, listener) must remove the previously registered rebalance listener, matching the behavior in 4.4. Trunk currently keeps the listener, which contradicts KIP-1306's statement that the logic of Consumer#subscribe does not change.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "After subscribe(topics, listener) followed by subscribe(topics), the previously registered listener is no longer registered on the consumer.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "ClassicKafkaConsumer, AsyncKafkaConsumer and MockConsumer now call `setRebalanceListenerFromSubscribe(listener, this)` unconditionally. Given a null listener, that method clears a listener registered via `subscribe`, so `subscribe(topics)` after `subscribe(topics, listener)` removes it. Unit tests (ConsumerSubscriptionStateTest, MockConsumerTest) and integration tests check this for both protocols."
+        },
+        {
+          "id": "AC-2",
+          "text": "After subscribe(topics) removes the listener, a subsequent rebalance does not invoke the previously registered listener.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The classic, async and mock consumers' `subscribe` paths now call `setRebalanceListenerFromSubscribe(null, ...)`, which clears a listener that was registered via `subscribe`. Tests confirm the removed listener is not invoked afterwards: `MockConsumerTest` checks a later rebalance, and the integration tests check a later `unsubscribe`, which triggers revocation."
+        },
+        {
+          "id": "AC-3",
+          "text": "The behavior of Consumer#subscribe(topics) on trunk matches its behavior in 4.4 with respect to listener removal, and the change introduces no other change to subscribe logic.",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "The listener-removal fix is in place: `setRebalanceListenerFromSubscribe` clears a listener registered via `subscribe` when a later `subscribe` passes no listener. However, the change also rewrites `MockConsumer.subscribeInternal(Collection, listener)` so that an empty topic list now calls `unsubscribe()` and skips setting the listener. That is a separate change to subscribe logic, not present in 4.4's MockConsumer, so it violates the no-other-changes requirement."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 23753,
+      "pr_url": "https://github.com/apache/kafka/pull/23753",
+      "story_key": "KAFKA-21243",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21243",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When several threads call KafkaProducer.send() on a topic that has been idle longer than metadata.max.idle.ms, a thread whose metadata snapshot is older than an already-applied metadata update must not schedule a new refresh or wait out retry.backoff.ms. It should re-read the metadata, find the topic's partitions, and continue.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "If the sender thread applies the first metadata response for a topic between the waiting thread's metadata.fetch() snapshot and its requestUpdateForTopic() call, waitOnMetadata() returns using the updated metadata without waiting for a second metadata response.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "waitOnMetadata now calls the synchronized ProducerMetadata.recheckOrRequestUpdate, which re-reads the cluster before calling requestUpdateForTopic. A response applied after the stale snapshot is therefore found, and the loop breaks without requesting or awaiting a second update. The new testMetadataUpdatedAfterFetch exercises this exact interleaving and asserts that partitions are returned and no update is requested."
+        },
+        {
+          "id": "AC-2",
+          "text": "A thread with a stale snapshot that finds the topic already present in the updated metadata does not set needFullUpdate or schedule a new metadata refresh.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`recheckOrRequestUpdate` rereads the cluster under the metadata lock and returns a usable result without calling `requestUpdateForTopic` when the topic and partition are present. `add()` only requests an update for a genuinely new topic. A stale-snapshot thread therefore neither sets needFullUpdate nor schedules a refresh, which the new tests' `assertFalse(metadata.updateRequested())` checks confirm."
+        },
+        {
+          "id": "AC-3",
+          "text": "A send() that arrives before the first metadata response is applied still uses the existing new-topic path (requestUpdateForNewTopics, no backoff) and is released by the first response.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`recheckOrRequestUpdate` still calls `add(topic)` and then the existing, unchanged `requestUpdateForTopic(topic)`, so a topic not yet in metadata keeps the existing new-topic routing (`requestUpdateForNewTopics`, no backoff). `testRecheckOrRequestUpdate` shows that before any response an update is requested with a wait version, and the first response makes the recheck usable without another request. The named test is absent and no-backoff is not asserted directly, but the behavior is preserved by reusing the existing path."
+        },
+        {
+          "id": "AC-4",
+          "text": "With retry.backoff.ms=750 and healthy brokers, concurrent first sends to an idle-evicted topic, including arrivals spread around the moment the first response is applied, do not block in send() for about one retry.backoff.ms.",
+          "drafted_method": "human",
+          "outcome": "met",
+          "reason": "The loop now rechecks metadata and picks the wait version inside one `ProducerMetadata` lock (`recheckOrRequestUpdate`). A thread with a stale snapshot sees the already-applied response, finds the partitions and breaks out without requesting a new refresh or waiting about retry.backoff.ms. Threads arriving while a request is in flight wait on the current version, which the pending response bumps, and then recheck. The added test (retry.backoff.ms=750, max.block.ms=250) covers the update-after-snapshot case, though it is single-threaded rather than a true concurrent test."
+        },
+        {
+          "id": "AC-5",
+          "text": "The change keeps the existing behavior for a thread whose snapshot is current but whose topic metadata is still missing: it requests an update and waits for it, within max.block.ms.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "When the recheck finds the topic missing or the partition out of range, `recheckOrRequestUpdate` calls `requestUpdateForTopic` and returns that version. The loop then wakes the sender and calls `awaitUpdate` with the remaining max.block.ms budget, keeping the same TimeoutException rethrow and the post-wait elapsed >= maxWaitMs check. It skips the request only when already-applied metadata makes the topic usable, and `testMetadataTimeoutWithMissingTopic` still covers the timeout path."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "KliminV",
+          "showuon"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 23781,
+      "pr_url": "https://github.com/apache/kafka/pull/23781",
+      "story_key": "KAFKA-21262",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21262",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "Share consumer benchmarks must be reliable and meaningful. ShareConsumerPerformance must treat --timeout only as the maximum time between returned records and never cap the whole run. The two benchmark tests must prepare the share group before the measured run and fail when fewer records are read than expected.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "ShareConsumerPerformance.consume() no longer limits the total run time to timeout + 100ms: it waits for each consumer thread to finish and does not call shutdownNow() on a run that is still receiving records.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "consume() drops the `awaitTermination(recordFetchTimeoutMs + 100)` cap and blocks on `CompletableFuture.allOf(...).get()` until every consumer task finishes. `shutdownNow()` now runs only in the finally block, after all tasks complete or a task fails or the thread is interrupted, so a run still receiving records is never cut off. The new test `testTimeoutIsMaxTimeBetweenRecordsNotTotalTime` exercises a run longer than the old limit."
+        },
+        {
+          "id": "AC-2",
+          "text": "A run that lasts longer than the --timeout value, while records keep arriving within that timeout between them, completes without InterruptException and the tool exits with code 0 and prints its full result output (header and data line).",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The change removes the `awaitTermination(timeout + 100)`/`shutdownNow` cap and now waits on the futures until every consumer finishes. The new test `testTimeoutIsMaxTimeBetweenRecordsNotTotalTime` runs longer than `--timeout` while the gaps between records stay under it, then asserts the header and data line with 30 records and an empty stderr, so the `Exit.exit(1)` error path was not taken."
+        },
+        {
+          "id": "AC-3",
+          "text": "Each consumer thread still stops when no record is returned within the --timeout interval between returned records.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The per-thread loop still checks `currentTimeMs - lastConsumedTimeMs <= options.recordFetchTimeoutMs()` and resets `lastConsumedTimeMs` only when records are returned, so each thread exits after a full --timeout gap with no records. With the global awaitTermination cap removed, this is now the only timeout-based stop. The named test `testThreadStopsAfterTimeoutBetweenRecords` is not added, but the code keeps the required behaviour."
+        },
+        {
+          "id": "AC-4",
+          "text": "In Benchmark.test_share_consumer_throughput and Benchmark.test_producer_and_share_consumer, one record is read and released with kafka-console-share-consumer.sh before the measured run, so the share group and the __share_group_state topic are ready.",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "The diff only touches ShareConsumerPerformance.java and its unit test. It never changes Benchmark.test_share_consumer_throughput or Benchmark.test_producer_and_share_consumer, and adds no kafka-console-share-consumer.sh warm-up step before the measured run."
+        },
+        {
+          "id": "AC-5",
+          "text": "Both benchmark tests fail when the consumers read fewer records than expected (including 0 records).",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "The change only modifies ShareConsumerPerformance.java and its unit test; neither benchmark test is touched. Nothing in the change compares the records read against the expected count or fails the test when it is lower, including when 0 records are read."
+        },
+        {
+          "id": "AC-6",
+          "text": "Repeated runs of both benchmark tests on the e2e CI job all pass and each run reads all expected records.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "The change touches only the Java tool and its unit tests. It includes no e2e CI run results, and it does not modify the two benchmark tests (preparing the share group, failing on too few records), so it cannot show that repeated e2e runs pass and read all records."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24634,
+      "pr_url": "https://github.com/apache/kafka/pull/24634",
+      "story_key": "KAFKA-21777",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21777",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "The ClusterTest README accurately reflects the current ClusterTest API and usage, so that readers following it use annotations, config calls, and types that actually exist.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "In the README section around L45-56, @ClusterProperty and its 'properties' attribute are replaced with @ClusterConfigProperty and 'serverProperties'.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "Around L45-56 the diff changes the prose to `@ClusterConfigProperty`. In the annotation example, `properties = { @ClusterProperty(...) }` becomes `serverProperties = { @ClusterConfigProperty(...) }`, and none of the shown hunks still reference `@ClusterProperty` or a `properties` attribute."
+        },
+        {
+          "id": "AC-2",
+          "text": "The inter.broker.protocol.version setting (around L54) is removed from the README example.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The diff removes the line `@ClusterProperty(key = \"inter.broker.protocol.version\", value = \"2.7-IV2\")` from the example around L54. No added line reintroduces that string, so the example no longer contains it."
+        },
+        {
+          "id": "AC-3",
+          "text": "The IBP_2_7_IV1 and IBP_2_7_IV2 references (around L91 and L96) are replaced with metadata versions that currently exist.",
+          "drafted_method": "eval",
+          "outcome": "cannot_tell",
+          "reason": "The diff removes IBP_2_7_IV1 and IBP_2_7_IV2 and replaces them with MetadataVersion.IBP_4_0_IV2 and IBP_4_0_IV3. However, it does not show the MetadataVersion enum, so I cannot confirm from the change itself that those entries exist in the codebase."
+        },
+        {
+          "id": "AC-4",
+          "text": "The autoStart=true usage (around L129) is updated to use the AutoStart enum.",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "None of the README hunks in the diff touch an `autoStart = true` usage, and no `AutoStart` enum value appears anywhere in the change. The hunk near L122\u2013137 only edits the lifecycle text, so the example was not updated to use the `AutoStart` enum."
+        },
+        {
+          "id": "AC-5",
+          "text": "The example at around L154 uses cluster.admin() instead of this.cluster.admin().",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "In the example near L154, `this.cluster.admin().createTopics(...)` is replaced with `try (Admin admin = cluster.admin())`, so it now uses the injected parameter. The remaining `this.cluster.admin()` near L180 is in a separate example where `cluster` is a constructor-injected field, so it is valid there and outside this criterion's scope."
+        },
+        {
+          "id": "AC-6",
+          "text": "The ClusterConfig builder calls (.name(), .serverProperties()) in the README around L88-101 match the current ClusterConfig API.",
+          "drafted_method": "eval",
+          "outcome": "cannot_tell",
+          "reason": "The README now uses `ClusterConfig.defaultBuilder()` with `.setTags(List.of(...))`, `.setServerProperties(props)` and `.setMetadataVersion(...)` in place of `.name()` and `.serverProperties()`. The diff does not include the ClusterConfig source, so I cannot confirm these builder methods exist with compatible signatures."
+        },
+        {
+          "id": "AC-7",
+          "text": "The ClusterTestExtensions class name and the SPI registration description in the README (around L113) are correct for the current code.",
+          "drafted_method": "eval",
+          "outcome": "cannot_tell",
+          "reason": "The diff leaves the README unchanged around L113, so the ClusterTestExtensions name and SPI registration text there are never shown. The change also doesn't show the current class name or its SPI registration file, so there is no basis to say whether that text matches the code."
+        },
+        {
+          "id": "AC-8",
+          "text": "The updated README is read through once by a person to confirm that the examples are coherent and consistent with the current ClusterTest API.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "AC-8 requires a person to read through the updated README and confirm its examples are coherent and consistent with the current API. The diff shows only the edits, not whether anyone did that review, so a human reviewer has to confirm it."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "FrankYang0529",
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24748,
+      "pr_url": "https://github.com/apache/kafka/pull/24748",
+      "story_key": "KAFKA-21784",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21784",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When DescribeUserScramCredentialsRequest builds an error response and the request's users field is null, it must still return a valid response instead of failing. Today the code iterates over data.users() without a null check, which can leave the connection with no response until the client times out.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "Calling getErrorResponse on a DescribeUserScramCredentialsRequest whose users field is null returns a response and does not throw.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The change guards the iteration over `data.users()` with a null check, so `getErrorResponse` returns a response and does not throw when users is null. A unit test in `RequestResponseTest` exercises this with `setUsers(null)`, though it lives in a different file than the draft named."
+        },
+        {
+          "id": "AC-2",
+          "text": "Calling getErrorResponse on a request whose users field is non-null still adds one error result per listed user, each carrying the error code and message from the supplied error.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The diff only wraps the existing forEach in an `if (data.users() != null)` check. For a non-null users list it still adds one result per user with `apiError.error().code()` and `apiError.message()`. The new integration test also checks that a two-user request returns two results carrying the error code, though the named unit test file is not present."
+        },
+        {
+          "id": "AC-3",
+          "text": "When users is null, the error code and message from the supplied error are still surfaced to the client in the response.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The top-level response error code and message are set from apiError before the new null check, so when users is null the response still carries the error at the top level. The unit test asserts a top-level UNKNOWN_SERVER_ERROR code, and the integration test asserts CLUSTER_AUTHORIZATION_FAILED for null users."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "AndrewJSchofield"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24732,
+      "pr_url": "https://github.com/apache/kafka/pull/24732",
+      "story_key": "KAFKA-19608",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-19608",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When a group consumer receives REBOOTSTRAP_REQUIRED and rebootstraps its broker connections, its connection to the group coordinator must also be reset. This way the consumer does not keep sending heartbeats to the old (primary) cluster while fetching from the new (secondary) cluster.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "After a group consumer receives REBOOTSTRAP_REQUIRED and rebootstraps, its existing connection to the group coordinator of the old cluster is no longer used.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "When a server returns REBOOTSTRAP_REQUIRED, NetworkClient.poll now calls disconnectAllForRebootstrap, which closes every connecting or connected id, including the '+id' group coordinator connection that is not in the metadata. The new tests show the coordinator connection is closed and the consumer looks up the coordinator again; the consumer test triggers rebootstrap via the timer, but both paths use the same disconnect routine."
+        },
+        {
+          "id": "AC-2",
+          "text": "After rebootstrap, the consumer sends heartbeats only to the cluster it now fetches data from, not to the old cluster's group coordinator.",
+          "drafted_method": "test",
+          "outcome": "not_met",
+          "reason": "The change closes every connection on rebootstrap, but it never clears the cached coordinator. The coordinator is only marked unknown when a heartbeat happens to be in flight and gets aborted, which is the only case the new test covers. Otherwise the consumer would reconnect to the old coordinator's host and keep heartbeating there, so 'heartbeats only to the new cluster' is not ensured."
+        },
+        {
+          "id": "AC-3",
+          "text": "After rebootstrap, the consumer re-discovers its group coordinator from the new cluster instead of reusing the previous coordinator.",
+          "drafted_method": "test",
+          "outcome": "not_met",
+          "reason": "The change only closes every connection, the coordinator one included, on rebootstrap; nothing marks the coordinator unknown. Re-discovery happens only if a coordinator request (e.g. a heartbeat) is in flight and fails with a disconnect, which is the only case the test covers. Otherwise the cached coordinator Node, which still points at the old cluster's address, would be reconnected and reused."
+        },
+        {
+          "id": "AC-4",
+          "text": "In a simulated cluster failover, the consumer is never left in a state where it fetches from one cluster while heartbeating to another.",
+          "drafted_method": "test",
+          "outcome": "not_met",
+          "reason": "The change only closes connections on rebootstrap. The coordinator is forgotten only when a request is in flight on that connection and gets aborted, which is the case the test deliberately sets up. With no heartbeat in flight, the cached coordinator Node (old cluster host and port) is kept, and the next heartbeat would reconnect to the old cluster while fetches go to the new one."
+        },
+        {
+          "id": "AC-5",
+          "text": "The change to the coordinator handling is confined to the REBOOTSTRAP_REQUIRED path and does not alter how other errors are handled.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The REBOOTSTRAP_REQUIRED branch now defers to disconnectAllForRebootstrap, which also closes connections outside the metadata such as the coordinator. The other ApiVersions error branches (UNSUPPORTED_VERSION fallback and generic disconnect) are unchanged apart from returning false, and no coordinator error handling was modified. The same reset was also applied to the timer-based handleRebootstrap path, but that path is not error-code handling."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "bbejeck"
+        ],
+        "bot_reviewers": [
+          "copilot-pull-request-reviewer[bot]"
+        ],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24710,
+      "pr_url": "https://github.com/apache/kafka/pull/24710",
+      "story_key": "KAFKA-21847",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21847",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When a task hits TaskCorruptedException and TaskManager handles it with closeDirtyAndRevive (which reuses the same StreamTask object), the punctuation queues must not carry stale state across the close and revive. As a result, each punctuator fires only as many times as it would for a task that was never revived.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "After a StreamTask is closed dirty and revived via closeDirtyAndRevive, each punctuator is scheduled exactly once, not once per revive.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`closeDirtyAndRevive` always suspends the task before closing it, and the change now clears both punctuation queues in `transitToSuspend`. So the re-init after revive registers each punctuator only once, not on top of the stale schedules. The added tests check single firing after suspend/closeDirty/revive for both wall-clock and stream-time punctuation."
+        },
+        {
+          "id": "AC-2",
+          "text": "After multiple consecutive revives of the same StreamTask following repeated TaskCorruptedException, each punctuator still fires only once per punctuation interval.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The fix clears both punctuation queues in `transitToSuspend()`, which runs on every suspend in the `closeDirtyAndRevive` path. Each revive cycle therefore starts from empty queues, so repeated revives cannot accumulate duplicate schedules. The tests only exercise a single revive, but the clearing happens per cycle and extends to consecutive revives."
+        },
+        {
+          "id": "AC-3",
+          "text": "The punctuation queues (stream-time and system-time) do not retain entries from before the close when the task is revived.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The change clears both `streamTimePunctuationQueue` and `systemTimePunctuationQueue` in `transitToSuspend()`, which the closeDirtyAndRevive path goes through via `suspend()` before close and revive. Entries from before the close therefore do not survive the revive, and the new tests check that each punctuator fires once after revive."
+        },
+        {
+          "id": "AC-4",
+          "text": "The change handles the punctuation queues in the same way as the earlier fixes for consumedOffsets (KAFKA-20416) and nextOffsetsAndMetadataToBeConsumed (KAFKA-21159), so that state surviving closeDirtyAndRevive is reset consistently, and it does not change the behavior of the normal (non-corrupted) close and init path.",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "The diff clears both punctuation queues in transitToSuspend(), which runs on every suspend, including normal revocation/resume and clean close, not only on the dirty-close/revive path. The added resume tests confirm the normal suspend/resume behavior changes, which the criterion rules out, and the approach is not tied to the revive-specific reset used for consumedOffsets and nextOffsetsAndMetadataToBeConsumed."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "frankvicky"
+        ],
+        "bot_reviewers": [
+          "copilot-pull-request-reviewer[bot]"
+        ],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24517,
+      "pr_url": "https://github.com/apache/kafka/pull/24517",
+      "story_key": "KAFKA-16295",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-16295",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "The RocksDB store and the in-memory store should follow the same order of steps in init(). Today RocksDB opens the store and then calls register, while the in-memory store calls register first and marks itself open afterwards. The story says the in-memory order is probably the more correct one and that both implementations should behave the same.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "The RocksDB store's init() and the in-memory store's init() perform the same steps in the same order with respect to registering the store and marking or opening it.",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "RocksDB's init() still calls openDB() (which sets open=true) before register(). It only adds a 'registering' flag so isOpen() reports false until registration finishes, which hides the old order rather than changing it to register-then-open like the in-memory store."
+        },
+        {
+          "id": "AC-2",
+          "text": "The agreed order is covered by an automated test for the RocksDB store, showing it follows the same init sequence as the in-memory store.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "RocksDBStoreTest adds shouldRegisterStoreBeforeMarkingItOpen. It uses the shared StateStoreInitTestUtils.isOpenWhenRegistered helper to assert that the RocksDB store is not reported open when it calls register() and is open afterwards, which is the register-then-open order of the in-memory store. The test name and language differ from the draft's Python path, but the change does add an automated RocksDB test covering the agreed sequence."
+        },
+        {
+          "id": "AC-3",
+          "text": "The agreed order is covered by an automated test for the in-memory store, so its existing init sequence is preserved.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "The diff adds no init-order test for an in-memory key-value store; the only ordering tests shown cover RocksDBStore and the existing TimeOrderedKeyValueBuffer test, whose supplier list isn't visible. The diff doesn't show whether an existing in-memory store test already covers the register-before-open order."
+        },
+        {
+          "id": "AC-4",
+          "text": "A person confirms that the chosen order (register first, then open or mark open, as in the in-memory store) is the intended target for both stores.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "AC-4 needs a person to confirm that register-first-then-open is the intended target for both stores, and a code diff cannot show that confirmation. The diff also does not reorder the steps: RocksDB still opens the database before calling register, and a `registering` flag only hides the open state."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "mjsax"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 23803,
+      "pr_url": "https://github.com/apache/kafka/pull/23803",
+      "story_key": "KAFKA-21194",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21194",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "Make the BalancedTaskAssignor substantially faster without changing the assignment it produces (index-based implementation with an O(P) early exit for passes that cannot move a task), then change active task placement to the Sainte-Lagu\u00eb divisor method in a separate change, and register 'balanced' as a built-in streams group assignor once KIP-1071 is amended.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "After the index-based implementation and O(P) early exit (plan step 1), BalancedTaskAssignor produces exactly the same assignment as before the change for the same inputs.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "The change only renames BalancedTaskAssignor to SpreadTaskAssignor and registers it as a built-in assignor. It contains no index-based implementation, no O(P) early exit, and no test comparing the new assignment against a baseline, so it is not possible to judge whether plan step 1 preserves the assignment."
+        },
+        {
+          "id": "AC-2",
+          "text": "A fix-up pass that cannot move any task exits in O(P) time rather than testing every pair of processes (\u0398(P\u00b2)).",
+          "drafted_method": "eval",
+          "outcome": "cannot_tell",
+          "reason": "This diff only renames BalancedTaskAssignor to SpreadTaskAssignor, registers it as a built-in assignor, and updates docs, tests and benchmarks. It neither touches nor shows the fix-up loop, so there is no evidence either way of an O(P) early-exit check."
+        },
+        {
+          "id": "AC-3",
+          "text": "The JMH benchmark shows the balanced assignor is faster after step 1 than before (the story's prototype reports 6-10x), measured against the 1000 single-member-process case that was 12.4 ms.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "The change only renames BalancedTaskAssignor to SpreadTaskAssignor, registers it as a built-in, and updates docs, tests and the benchmark enum; it contains no index-based optimization. It also shows no JMH results comparing performance before and after step 1 against the 12.4 ms 1000-process baseline, so there is nothing to judge the speedup claim from."
+        },
+        {
+          "id": "AC-4",
+          "text": "After the Sainte-Lagu\u00eb change (plan step 2, separate PR), active tasks are assigned by giving the next task to the process with the smallest (2n+1)/c, where n is the number of tasks already assigned to it and c its member count, read from a precomputed period.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "This diff only renames BalancedTaskAssignor to SpreadTaskAssignor, registers it as a built-in assignor, and updates docs and tests. It shows no active-placement logic, so it is impossible to tell whether placement uses the Sainte-Lagu\u00eb (2n+1)/c rule from a precomputed period."
+        },
+        {
+          "id": "AC-5",
+          "text": "With equal member counts across processes, the Sainte-Lagu\u00eb placement gives the same placement as the previous round-robin plus fix-up approach.",
+          "drafted_method": "test",
+          "outcome": "not_met",
+          "reason": "The diff renames BalancedTaskAssignor to SpreadTaskAssignor and registers it as a built-in assignor. It contains no Sainte-Lagu\u00eb placement change and no test (e.g. testSainteLagueMatchesRoundRobinForEqualMemberCounts) comparing it with round-robin plus fix-up for equal member counts."
+        },
+        {
+          "id": "AC-6",
+          "text": "With unequal member counts, the Sainte-Lagu\u00eb placement keeps the same per-member task balance as before and spreads each subtopology at least as evenly.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "This change only renames BalancedTaskAssignor to SpreadTaskAssignor, registers it as a built-in, and updates docs. It adds no Sainte-Lagu\u00eb placement logic and no unequal-member-count test, and the diff does not show whether such code or the named test already exists in the unchanged parts of the renamed files."
+        },
+        {
+          "id": "AC-7",
+          "text": "'balanced' is included in GroupCoordinatorConfig.STREAMS_GROUP_BUILTIN_ASSIGNORS and can be selected as a streams group assignor (plan step 3, only after KIP-1071 is amended).",
+          "drafted_method": "test",
+          "outcome": "not_met",
+          "reason": "The change renames BalancedTaskAssignor to SpreadTaskAssignor with the name \"spread\" and registers that in STREAMS_GROUP_BUILTIN_ASSIGNORS. No assignor named 'balanced' is registered, so a group cannot select 'balanced' as the criterion requires."
+        },
+        {
+          "id": "AC-8",
+          "text": "The change to the built-in assignor list is only merged once KIP-1071 has been amended to reference 'balanced' instead of 'highly_available'.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "Whether KIP-1071 was amended before merge is a process fact the diff cannot show. The diff also registers the assignor under the name 'spread', not 'balanced', which does not match the amendment the criterion names; this cannot be checked against the KIP from the change alone."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "gabriellefu",
+          "mjsax"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24294,
+      "pr_url": "https://github.com/apache/kafka/pull/24294",
+      "story_key": "KAFKA-20665",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-20665",
+      "diff_truncated": true,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "With KIP-1071, the reconciler (not the assignor) handles warmup tasks when they are configured. The assignor only computes the final target assignment, and the reconciler applies it using warmup tasks to prepare migrations, so any assignor can benefit from warmup tasks.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "When warmup tasks are enabled by configuration, the reconciler applies the assignor's final target assignment using warmup tasks to prepare task migration.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The heartbeat path refines the assignor's target assignment through the AssignmentRefiner and caches the result when warm-up replicas are configured. The updated tests (e.g. testStreamsGroupStagesAMigrationBehindAWarmupTask) assert that the migrating task is first handed out as a WARMUP task while the current owner keeps it active. This change only optimizes that path (reusing the target assignment by reference when nothing is refined) and keeps the warm-up staging behavior."
+        },
+        {
+          "id": "AC-2",
+          "text": "When warmup tasks are not enabled by configuration, the reconciler applies the final target assignment without using warmup tasks.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "The diff is mainly a caching and performance refactor. It does not show `refineAssignment` returning the target assignment unchanged when warm-up replicas are 0. The only related test change asserts that nothing is cached when warm-ups are disabled, not that the applied assignment has no warm-up tasks, and the named test does not appear."
+        },
+        {
+          "id": "AC-3",
+          "text": "The assignor is only required to compute the final target assignment and does not compute an intermediate target assignment or assign warmup tasks itself.",
+          "drafted_method": "eval",
+          "outcome": "cannot_tell",
+          "reason": "The diff only optimizes the refiner's caching and adds a stable-heartbeat shortcut; warm-up and intermediate-assignment logic is handled by AssignmentRefiner/refineAssignment, applied after the target assignment is computed. The assignor's own code is not shown, so the diff cannot confirm that no intermediate-target or warm-up logic remains in it."
+        },
+        {
+          "id": "AC-4",
+          "text": "Warmup task handling works with any assignor, with no assignor-specific logic in the reconciler's warmup handling.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The reconciler's warm-up handling (`refineAssignment`, `differsFromAssignedTasks`, `maybeCacheRefinedAssignment` and the `AssignmentRefiner` interface) takes only the generic target assignment as a `Map<String, TasksTuple>`. The change adds no reference to any specific assignor implementation, so warm-up handling stays assignor-agnostic."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "lucasbru"
+        ],
+        "bot_reviewers": [
+          "copilot-pull-request-reviewer[bot]"
+        ],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24665,
+      "pr_url": "https://github.com/apache/kafka/pull/24665",
+      "story_key": "KAFKA-21819",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21819",
+      "diff_truncated": true,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "Introduce the configuration surface for share group release backoff: three new group configs (mode, base backoff ms, max backoff ms) and one new dynamically reconfigurable broker config that caps the group-level values, with validation on group config updates. The default mode is off, so no delivery behaviour changes.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "A group config share.release.backoff.mode exists, accepts only the values off, fixed and exponential, and defaults to off.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "GroupConfig defines share.release.backoff.mode as a STRING validated by CaseInsensitiveValidString over the ShareGroupReleaseBackoffMode enum, which has exactly OFF, FIXED and EXPONENTIAL. Its default is OFF.toString() (\"off\"). Tests check that the three values are accepted, that \"linear\" and \"hello\" are rejected, and that the default is OFF. The values are accepted case-insensitively, which still limits the set to those three modes."
+        },
+        {
+          "id": "AC-2",
+          "text": "Setting share.release.backoff.mode to a value other than off, fixed or exponential is rejected on group config update.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "share.release.backoff.mode is defined with a CaseInsensitiveValidString validator restricted to off, fixed and exponential, so GroupConfig.validate rejects any other value. The controller calls that method on group config updates. testReleaseBackoffModeValues asserts that \"linear\" throws ConfigException, and testFromPropsInvalid checks that values such as \"hello\" are rejected."
+        },
+        {
+          "id": "AC-3",
+          "text": "A group config share.release.backoff.ms exists with a default value of 2000.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "GroupConfig defines SHARE_RELEASE_BACKOFF_MS_CONFIG = \"share.release.backoff.ms\" with SHARE_RELEASE_BACKOFF_MS_DEFAULT = 2000. It is registered in the ConfigDef with that default. testReleaseBackoffDefaults asserts the parsed default equals the constant."
+        },
+        {
+          "id": "AC-4",
+          "text": "A group config share.release.backoff.max.ms exists and can be set on a group.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "GroupConfig defines `share.release.backoff.max.ms` (SHARE_RELEASE_BACKOFF_MAX_MS_CONFIG) as an INT, atLeast(0), defaulting to the broker maximum, and adds a synonym entry and an accessor. Tests show it can be set on a group (parsed to Optional.of(30000)) and validated, though the test named in the story draft is not in the change."
+        },
+        {
+          "id": "AC-5",
+          "text": "A broker config group.share.max.release.backoff.ms exists with a default value of 60000.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "ShareGroupConfig defines SHARE_GROUP_MAX_RELEASE_BACKOFF_MS_CONFIG = \"group.share.max.release.backoff.ms\" with SHARE_GROUP_MAX_RELEASE_BACKOFF_MS_DEFAULT = 60000, registered in CONFIG_DEF as an INT between 0 and 3600000. Tests rely on that default, e.g. the expected message \"which is 60000\" in GroupConfigTest."
+        },
+        {
+          "id": "AC-6",
+          "text": "The broker config group.share.max.release.backoff.ms can be changed dynamically without a broker restart, and the new value is applied to group config validation.",
+          "drafted_method": "test",
+          "outcome": "not_met",
+          "reason": "The diff defines `ShareGroupConfig.RECONFIGURABLE_CONFIGS` but never registers it with `DynamicBrokerConfig`. Both the constant and the config key are new in this change, so existing code cannot already reference them. That means `group.share.max.release.backoff.ms` is not shown becoming a dynamic broker config, even though the new tests assert it is in `ALL_DYNAMIC_CONFIGS` and is cluster-wide."
+        },
+        {
+          "id": "AC-7",
+          "text": "A group config update that sets a release backoff value above the broker maximum group.share.max.release.backoff.ms is rejected.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`GroupConfig.validate` now calls `validateShareGroupReleaseBackoffValues`, which throws `InvalidConfigurationException` when a set or changed `share.release.backoff.ms` or `share.release.backoff.max.ms` exceeds `shareGroupMaxReleaseBackoffMs()`, and `ControllerConfigurationValidator` invokes it for GROUP resources. Unit and integration tests show values above the maximum (e.g. 60001 against the default 60000, and 10001 against 10000) are rejected; the Python test file named in the draft does not exist, so this is judged from the Java/Scala tests instead."
+        },
+        {
+          "id": "AC-8",
+          "text": "With default configuration (mode off), share group record delivery and release behaviour is unchanged by this change; the new configs are not used to alter delivery.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The diff only adds config definitions, defaults (mode `off`), synonyms, getters, validation in `GroupConfig` and `ControllerConfigurationValidator`, and the dynamic broker cap. No delivery, acquisition or release code (e.g. `SharePartition`) is modified to read these configs. The new `ShareGroupConfigProvider.releaseBackoff` helper has no caller in any delivery path shown in the diff."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "apoorvmittal10"
+        ],
+        "bot_reviewers": [
+          "copilot-pull-request-reviewer[bot]"
+        ],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24678,
+      "pr_url": "https://github.com/apache/kafka/pull/24678",
+      "story_key": "KAFKA-21803",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21803",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "The docker image sanity test (docker_sanity_test.py) also verifies that producing and consuming messages with compression works, so image verification covers more than uncompressed produce/consume.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "docker_sanity_test.py contains at least one test case that produces messages to a broker in the image under test using compression and consumes them back.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The change adds compression_flow to docker_sanity_test.py and calls it from execute(). For each codec (gzip, snappy, lz4, zstd) it produces a message with --compression-codec to the broker at localhost:9092, then consumes the messages back and asserts they match."
+        },
+        {
+          "id": "AC-2",
+          "text": "The compression test verifies that the consumed messages match the messages that were produced.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "compression_flow collects the expected 'key:value' strings for each codec and consumes len(expected_messages) messages. It then runs assertEqual(messages.splitlines(), expected_messages), which checks both the content and the count of the consumed output against what was produced."
+        },
+        {
+          "id": "AC-3",
+          "text": "The new compression test runs as part of the existing docker_sanity_test.py suite and passes against the image under test.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "The diff adds `compression_flow` and calls it from `execute()`, so the test runs as part of the existing docker_sanity_test.py suite. No test output or run evidence is provided, so I can't confirm it passes against the image under test."
+        },
+        {
+          "id": "AC-4",
+          "text": "Existing produce/consume checks in docker_sanity_test.py continue to work unchanged.",
+          "drafted_method": "human",
+          "outcome": "met",
+          "reason": "The `create_topic` and `consume_message` signature changes keep backward compatibility: existing positional args behave the same and the new parameters default to `()` and `1`. No existing produce/consume flow is modified. The callers aren't shown in the diff, so this assumes none pass `topic_config=` by keyword."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "chia7712",
+          "adikou"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24494,
+      "pr_url": "https://github.com/apache/kafka/pull/24494",
+      "story_key": "KAFKA-21719",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21719",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When a classic group with members listing different protocols is upgraded to a consumer group, a classic member's SyncGroup that arrives right after the conversion must not be rejected with INCONSISTENT_GROUP_PROTOCOL because of its protocol name. The member either receives its assignment or REBALANCE_IN_PROGRESS if the group rebalances after the upgrade.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "Given classic member A joining with [range, cooperative-sticky] and classic member B joining with [cooperative-sticky] (group selects cooperative-sticky), after a member using the consumer protocol joins and upgrades the group, A's SyncGroup with protocol name cooperative-sticky is not rejected with INCONSISTENT_GROUP_PROTOCOL.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "During conversion, ClassicGroupConverter now stores the group's selected protocol (cooperative-sticky) first in each member's supported-protocols list, which per the change's comments is the protocol the consumer group checks SyncGroup against. New unit and integration tests cover exactly this scenario (member A with [range, cooperative-sticky], member B with [cooperative-sticky], then a consumer-protocol upgrade) and assert that A's SyncGroup gets either its assignment or REBALANCE_IN_PROGRESS, not INCONSISTENT_GROUP_PROTOCOL."
+        },
+        {
+          "id": "AC-2",
+          "text": "In the reproduction scenario, A's SyncGroup response is either a successful assignment or REBALANCE_IN_PROGRESS (when the group rebalances after the upgrade), and no other error.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The converter now stores the classic group's selected protocol first in each member's supported protocols, which is what the consumer group checks SyncGroup against. Both the integration test and the unit test reproduce the scenario: member A lists range first, the group selects cooperative-sticky, and the group is upgraded before A's SyncGroup. Each test asserts the response is either A's assignment or REBALANCE_IN_PROGRESS, so any other error fails the test."
+        },
+        {
+          "id": "AC-3",
+          "text": "A classic member listing only [cooperative-sticky] (member B) can also send SyncGroup with cooperative-sticky right after the upgrade without getting INCONSISTENT_GROUP_PROTOCOL.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The converter now stores the group's selected protocol first in each member's stored protocol list, and the SyncGroup check compares against that first protocol. Member B lists only cooperative-sticky, so its first stored protocol is cooperative-sticky and its SyncGroup naming it would not be rejected for the protocol name. The added tests only send SyncGroup for member 1, not member B, so this rests on the code path rather than a direct test."
+        },
+        {
+          "id": "AC-4",
+          "text": "The protocol-name check on a classic member's SyncGroup in the upgraded consumer group no longer depends on the order in which the member listed protocols in its JoinGroup request (it does not compare only against the first stored protocol).",
+          "drafted_method": "eval",
+          "outcome": "not_met",
+          "reason": "The SyncGroup validation is unchanged and still compares the request's protocol name against the first stored protocol only. The change just reorders the stored list at conversion so the selected protocol comes first. The criterion explicitly requires that the check not compare only against the first stored protocol and not rely on list ordering, and this check still does both."
+        },
+        {
+          "id": "AC-5",
+          "text": "A SyncGroup with a protocol name that is genuinely inconsistent is still handled as before, not silently accepted in a way that is unrelated to this fix.",
+          "drafted_method": "human",
+          "outcome": "met",
+          "reason": "The fix only reorders the stored protocols during conversion so the selected protocol comes first; the SyncGroup check itself is untouched. A SyncGroup naming any other protocol still fails the existing first-protocol comparison and is rejected as before, and members that don't list the selected protocol keep their original order."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "dongnuo123",
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24025,
+      "pr_url": "https://github.com/apache/kafka/pull/24025",
+      "story_key": "KAFKA-21347",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21347",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "Release managers can run a new `blog` subcommand of release.py to generate a skeleton release announcement blog post (ak-XYZ.md) with populated front matter, standard section headings, substituted version and date, a deduped and sorted contributor list, TODO markers for manually written sections, and a downloads.md section with artifact, checksum and signature links, replacing the hand-written process.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "release.py accepts a `blog` subcommand alongside the existing stage, stage-docs and release-email subcommands, and the existing subcommands still dispatch as before.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The dispatch chain adds `elif subcommand == 'blog': command_release_blog()` and leaves the `stage-docs`, `release-email`, default/`stage` and unknown-subcommand branches unchanged, so the existing subcommands dispatch as before. The named test tests/test_release.py::test_blog_subcommand_dispatch is not in the diff, and imports such as `datetime` are not visible, but the dispatch behavior itself is present."
+        },
+        {
+          "id": "AC-2",
+          "text": "Running the blog subcommand for a given version writes a skeleton blog post file named ak-XYZ.md for that version.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The new `blog` subcommand (`command_release_blog`) builds `blog_path` as `content/en/blog/releases/ak-{release_version_num}.md` in the kafka-site repo. It writes the skeleton from `templates.release_blog_post` there via `textfiles.write`, which meets the requirement for a version-specific ak-XYZ.md skeleton file. The diff does not show the module imports (e.g. `datetime`) or the named test, so this verdict rests on the code path alone."
+        },
+        {
+          "id": "AC-3",
+          "text": "The generated file's Hugo front matter contains title, date and author (the release manager) populated from the release inputs, plus any required taxonomy fields.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`_release_blog_header` emits Hugo front matter with `date` (the release date entered or today), `title` (\"Apache Kafka {release_version} Release Announcement\"), `linkTitle` and `author` (the release manager, from the prompt or saved preferences). The diff shows no evidence that taxonomy fields are required, and the named test file is not included in the change."
+        },
+        {
+          "id": "AC-4",
+          "text": "The generated post contains the standard section headings in the standard order.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`release_blog_post` emits fixed section headings in a fixed order. Minor releases get Deprecation Notices, Kafka Broker/Controller/Producer/Consumer/Admin Client, Kafka Streams, Kafka Connect, then Summary; patch releases get Notable fixes then Summary. This follows the established Kafka release blog layout, though the named test `test_section_headings_order` is not in the diff."
+        },
+        {
+          "id": "AC-5",
+          "text": "The version string and release date are substituted everywhere they appear in the generated post, with no unsubstituted placeholders left.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "Every blog template (front matter, minor and patch bodies, and the downloads section) is an f-string that interpolates `release_version` and `release_date`, so no literal version or date placeholders can remain. The only markers left are the intentional TODO comments. The named test is not in the diff, but the code alone shows the substitution is complete."
+        },
+        {
+          "id": "AC-6",
+          "text": "The contributor acknowledgement list is generated using the existing git helper in release/, with duplicates removed and names sorted.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "The blog list comes from the existing `contributors.of_release` helper and is sorted case-insensitively in `_blog_contributors`. However, the diff adds no deduplication of its own, does not show whether `of_release` removes duplicates, and does not include the named test `test_contributors_deduped_and_sorted`."
+        },
+        {
+          "id": "AC-7",
+          "text": "Each body slot the release manager must write contains a `<!-- TODO -->` marker.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "Every slot the release manager must write carries an HTML TODO comment in both templates. Minor releases mark the KIP count, Deprecation Notices, Broker/Clients, Streams, Connect and the contributor check; patch releases mark the issue count, notable fixes and the contributor check. Some markers add explanatory text (`<!-- TODO: ... -->`), and the named test is not in the diff, so a strict literal check of `<!-- TODO -->` could not be confirmed."
+        },
+        {
+          "id": "AC-8",
+          "text": "The downloads.md section is populated with the full set of artifact, checksum and signature links for the version.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`templates.downloads_section` builds a downloads.md section for the version with links for the source (`kafka-X-src.tgz`) and binary (`kafka_2.13-X.tgz`) artifacts, each with `.asc` signature and `.sha512` checksum links, plus release notes and Docker images. `command_release_blog` inserts this section into the Supported releases list of downloads.md; the named test is not in the diff, but the code alone shows the criterion is met."
+        },
+        {
+          "id": "AC-9",
+          "text": "The blog generation reuses the existing release/ helpers and template conventions (e.g. release/templates.py) rather than duplicating logic.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The blog command reuses the existing helpers rather than copying them: `contributors.of_release`, `textfiles`, `preferences`, a new `git.commit_count` added to release/git.py, and a factored-out `kafka_site_repo_path_arg` and `prompt_current_and_previous_release` shared with the existing commands. The text generation lives in release/templates.py as f-string functions, following the existing `release_announcement_email` pattern."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24414,
+      "pr_url": "https://github.com/apache/kafka/pull/24414",
+      "story_key": "KAFKA-21547",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21547",
+      "diff_truncated": true,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "A mirror partition has an explicit state machine with defined transition logic, so that its state changes follow a defined set of allowed transitions.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "A mirror partition state machine exists that defines a fixed set of states for a mirror partition.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The change adds `MirrorPartitionFSM`, which defines the transition graph over the explicit `MirrorPartitionState` enum (an enum, as `@EnumSource` and `values()` in the tests show), and the current state is held in `MirrorPartitionMetadata.state`. `applyStateTransition` advances that state only through the FSM, so the states are explicitly defined rather than inferred from scattered flags."
+        },
+        {
+          "id": "AC-2",
+          "text": "Transition logic exists that moves a mirror partition from one state to another.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The change adds `MirrorPartitionMetadata.applyStateTransition`, which moves a partition from its current state to a target state through a single path. That path is guarded by `MirrorPartitionFSM.isValidTransition`, which spells out the allowed source-to-target pairs explicitly in switch statements, including the FAILED recovery rules."
+        },
+        {
+          "id": "AC-3",
+          "text": "A valid transition updates the mirror partition to the target state.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`MirrorPartitionMetadata.applyStateTransition` checks the transition with `MirrorPartitionFSM.isValidTransition` and, when it is valid, returns metadata built with `.withState(targetState)`, so the partition ends up in the target state. The diff adds no test that exercises `applyStateTransition` directly, so this rests on the code alone."
+        },
+        {
+          "id": "AC-4",
+          "text": "An invalid transition is rejected and leaves the mirror partition's state unchanged.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`MirrorPartitionMetadata.applyStateTransition` checks `MirrorPartitionFSM.isValidTransition` first and throws `IllegalStateException` before building any new metadata. Because the metadata is an immutable record, an invalid transition is rejected and the partition's state is left unchanged. The tests only cover `isValidTransition` returning false for invalid edges, not `applyStateTransition` itself."
+        },
+        {
+          "id": "AC-5",
+          "text": "The set of states and the allowed transitions are confirmed by a person to match the intended mirror partition design, since the story does not specify them.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "The criterion requires a person to confirm that the states and transitions match the intended mirror partition design. The diff defines and documents the FSM and claims it follows KIP-1279, but it cannot show that any human has reviewed and confirmed this."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "showuon",
+          "chia7712"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24350,
+      "pr_url": "https://github.com/apache/kafka/pull/24350",
+      "story_key": "KAFKA-21594",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21594",
+      "diff_truncated": true,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "Running kafka-streams-groups --reset-offsets --input-topic T resets all partitions of T whenever T is an input topic of the group's topology, even if some or all partitions have no committed offset. The command exits non-zero when nothing is reset, and the --reset-offsets help text correctly describes when internal topics are deleted.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "With --reset-offsets --input-topic T, where T is an input topic of the group's topology and only some partitions of T have committed offsets in the group, offsets are reset for all partitions of T.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The old `filterExistingGroupTopics` check rejected the selection when any partition lacked a committed offset. It is replaced by a check that only requires T to be a source or repartition topic of the topology. All partitions parsed for T are then reset. `testResetInputTopicWithNewPartition` confirms that partition 2, which has no commit, is reset to 0 along with partitions 0 and 1 under `--to-earliest`."
+        },
+        {
+          "id": "AC-2",
+          "text": "With --reset-offsets --input-topic T, where T is an input topic of the group's topology and partitions were added to T after offsets were committed, offsets are reset for all partitions of T including the new ones.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The old check that rejected the whole selection when any partition had no committed offset is gone. The `--input-topic` path now expands T to all of its partitions and only checks that T belongs to the topology, so `--to-earliest` resets every partition. `testResetInputTopicWithNewPartition` adds partition 2 after the commit and asserts partitions 0, 1 and 2 are all reset to 0, in both dry-run and execute."
+        },
+        {
+          "id": "AC-3",
+          "text": "With --reset-offsets --input-topic T and --to-earliest or --to-datetime, where the group has no committed offsets for T (e.g. a new application.id), offsets for all partitions of T are reset.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "When the group does not exist and `--group` is given, the new code expands `--input-topic T` to all of T's partitions without filtering by committed offsets (the old `filterExistingGroupTopics` check is gone). It then calls `resetToEarliest` or `resetToDateTime` on those partitions. `testResetInputTopicBeforeGroupStarts` confirms a new application.id gets offset 0 with `--to-earliest`, and an existing group with uncommitted partitions is also reset for all partitions, as the new-partition test shows."
+        },
+        {
+          "id": "AC-4",
+          "text": "The message \"One or more topics are not part of the group\" is no longer printed when the specified input topic belongs to the group's topology but lacks committed offsets for some or all partitions.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The \"not part of the group\" check now compares the selected topics against the topology's source and repartition topics from the group description, not against committed offsets. A topology input topic with uncommitted partitions therefore no longer triggers the message, and testResetInputTopicWithNewPartition covers the new-partition case."
+        },
+        {
+          "id": "AC-5",
+          "text": "When --reset-offsets --input-topic is run and no offsets are reset (for example the topic is not an input topic of the group's topology), the command exits with a non-zero status.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`run` now returns 1 when every group's reset plan is empty. When `--input-topic` names a topic outside the topology, `getPartitionsToReset` returns an empty list and `prepareResetPlan` returns an empty map, so the command returns 1; `testResetRejectsUnrelatedInputTopic` asserts that exit code."
+        },
+        {
+          "id": "AC-6",
+          "text": "The --reset-offsets help text no longer says --execute deletes all internal topics, and states that internal topics are deleted only when --delete-all-internal-topics or --delete-internal-topic is specified.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "In StreamsGroupCommandOptions, RESET_OFFSETS_DOC drops the line \"If you use --execute, all internal topics linked to the group will also be deleted.\" It now says \"Internal topics are deleted only if you specify --delete-internal-topic or --delete-all-internal-topics with --execute.\""
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "aliehsaeedii",
+          "lucasbru"
+        ],
+        "bot_reviewers": [
+          "copilot-pull-request-reviewer[bot]"
+        ],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 23899,
+      "pr_url": "https://github.com/apache/kafka/pull/23899",
+      "story_key": "KAFKA-21321",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21321",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "When a streams group heartbeat computes a new target assignment, the assignment refiner must be given the same set of members as the target assignment it refines (including a member joining in this heartbeat and a replaced static member under its new member ID), so that joining members are not treated as having left the group.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "When a static member rejoins under a new member ID in a heartbeat that computes a new target assignment, the refined assignment gives the new member ID its stateful active tasks (with warm-up tasks enabled).",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The heartbeat now builds the updated members/target-assignment view, with the replacing static member relabelled under its new ID, and passes its members() to refinedAssignmentForEpoch, so the refiner sees the new member ID. The added test uses the real AssignmentRefinerImpl (warm-ups on by default) and a new process ID that forces a new target assignment, and it asserts that the refined assignment gives the stateful active task to rejoinMemberId."
+        },
+        {
+          "id": "AC-2",
+          "text": "When a new dynamic member joins in a heartbeat that computes a new target assignment and a stateful task is moved to it, that task is handled with a warm-up on the new member (when warm-up slots are free) instead of staying on the old owner with no warm-up.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The heartbeat path now builds the members/target-assignment view with the joining member added and passes `updatedMembersAndTargetAssignment.members()` to the refiner, so the joining member is no longer treated as having left. The new test `testStreamsGroupJoiningMemberGetsWarmupForMovedStatefulTask` asserts that memberB receives 0_2 as a warm-up task while memberA keeps it active."
+        },
+        {
+          "id": "AC-3",
+          "text": "When a joining member is the target standby holder of a task whose migration borrows an existing standby, its standby is held back, so the task never has num.standby.replicas + 1 standbys.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The heartbeat now hands the refiner the members view with the joining member applied, so the refiner sees memberC. The added test `testStreamsGroupJoiningStandbyHolderOfBorrowedTaskIsHeldBack` asserts that joining memberC gets no standby while memberB's standby is borrowed, so 0_0 keeps exactly one standby. The test sits in `GroupMetadataManagerTest`, not the file the draft names, but it covers the criterion directly."
+        },
+        {
+          "id": "AC-4",
+          "text": "The members map passed to the assignment refiner in GroupMetadataManager#refineAssignment comes from the same view as the target assignment (UpdatedMembersAndTargetAssignmentView), not from group.members().",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "refineAssignment now takes an explicit members map and passes it to streamsGroupAssignmentRefiner.refine instead of group.members(). The heartbeat's new-target-assignment path calls refinedAssignmentForEpoch with updatedMembersAndTargetAssignment.members() together with the target assignment derived from that same view. The only remaining group.members() caller is the earlier refine-only call, which pairs it with group.targetAssignment(), so members and assignment there are also consistent."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "chickenchickenlove",
+          "lucasbru",
+          "mjsax"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24686,
+      "pr_url": "https://github.com/apache/kafka/pull/24686",
+      "story_key": "KAFKA-21276",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21276",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "A standby task whose store uses the source topic as its changelog (builder.table(topic) with topology.optimization set to all or reuse.ktable.source.topics) must not keep fetching and buffering records beyond the offset committed by the active task. The changelog partition is paused while its restore buffer holds records beyond the limit offset and resumed once the limit has moved past them, so memory stays bounded and the standby no longer runs out of memory when the active task is far behind. No new config or public API is added.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "When a standby changelog partition's buffer holds records beyond the limit offset, StoreChangelogReader pauses that partition on the restore consumer.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`shouldPause` now returns true when `hasBufferedRecordsBeyondLimit()` holds (buffer size > `bufferedLimitIndex`), and `shouldResume` returns false in that case. Both feed `updatePartitionsByType`, which calls `restoreConsumer.pause`. The new unit tests assert that `consumer.paused()` contains the standby partition once records beyond the limit are buffered."
+        },
+        {
+          "id": "AC-2",
+          "text": "Once the limit offset has moved past the buffered records, the paused partition is resumed and the buffered records are applied.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`shouldResume` and `shouldPause` now depend on `hasBufferedRecordsBeyondLimit()`, which is evaluated before each poll. Once the limit update moves `bufferedLimitIndex` past the buffered records, the partition is resumed and those records are applied; both the unit test (totalRestored reaches 45 after the limit moves to 55) and the integration test (resume, then standby reaches 2,000) exercise this."
+        },
+        {
+          "id": "AC-3",
+          "text": "While a partition is paused because of the limit offset, the restore buffer holds at most one poll of records (max.poll.records) for that partition and no further records are fetched for it.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`shouldPause` and `shouldResume` now pause a source-changelog standby partition whenever its buffer holds records beyond the limit, and this check runs before each poll. The unit test `shouldStopFetchingSourceChangelogStandbyBeyondLimit` shows the buffer staying at one poll (100 records) across further restore calls while the partition is paused, and the integration test asserts the highest polled offset stays below limit + max.poll.records."
+        },
+        {
+          "id": "AC-4",
+          "text": "Standby tasks that have their own changelog topic, and active tasks that are restoring, are not paused by this logic and behave as before.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The new `hasBufferedRecordsBeyondLimit()` check is not explicitly limited to source-changelog standbys, but standby changelogs without a limit offset never buffer records beyond it, so they are unaffected. An active changelog only buffers records past its restore end offset once everything up to that offset is buffered, after which it completes and is paused as before, so neither case changes behaviour in practice."
+        },
+        {
+          "id": "AC-5",
+          "text": "With the active task paused so the committed offset does not move and new records written to the input topic, the standby's restore consumer stops fetching after about one fetch per partition instead of consuming nearly all new records.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "shouldPause/shouldResume now pause a standby changelog partition whenever its buffer holds records beyond the limit index, and the comment says this is checked before every poll. The unit test shows that after the first 100-record poll, further restores keep the buffer at 100 with the partition paused; the integration test pauses the active task and asserts the standby stops within one poll (<1,100) beyond committed offset 1,000."
+        },
+        {
+          "id": "AC-6",
+          "text": "With one standby replica, topology.optimization=all and a slowed-down active task over a large backlog, the standby does not fail with OutOfMemoryError at a constrained heap.",
+          "drafted_method": "human",
+          "outcome": "cannot_tell",
+          "reason": "The change pauses the changelog partition when buffered records pass the limit. Its tests show fetching stops within one poll past the committed offset, using a small backlog of about 2,000 records. Nothing in the change runs a standby with optimization=all against a large backlog under a constrained heap, so the absence of OutOfMemoryError cannot be confirmed from what is shown."
+        },
+        {
+          "id": "AC-7",
+          "text": "The change adds no new configuration or public API.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The only production change is in the internal StoreChangelogReader. It adds a private helper and adjusts the private shouldResume/shouldPause logic. No config definitions or public classes, methods or interfaces are added or changed; the remaining changes are tests."
+        },
+        {
+          "id": "AC-8",
+          "text": "After the committed offset of the active task moves, the standby applies the records it already has and then fetches the remainder, so it still catches up to the limit.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "A paused partition still has its buffered records, so its limit offset keeps being updated. `shouldResume`/`shouldPause` resume it once no buffered record is beyond the limit, so the standby applies what it buffered and then fetches the rest. The unit test `shouldResumeSourceChangelogStandbyOnceLimitPassesBufferedRecords` and the integration test, which reaches standby offset 2,000 after `active.resume()`, both show this catch-up."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "mjsax"
+        ],
+        "bot_reviewers": [],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24630,
+      "pr_url": "https://github.com/apache/kafka/pull/24630",
+      "story_key": "KAFKA-21506",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21506",
+      "diff_truncated": true,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "While the state-updater thread is restoring an active task and standby/warmup tasks are paused, the task-end-offset reported to the broker (streams rebalance protocol) must reflect the real changelog end offset, not a frozen value. This keeps lag information accurate so the broker does not wrongly promote a standby/warmup task that has cooled down.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "While the state updater is in 'active restoring' mode, end offsets for the paused standby/warmup task changelog partitions are refreshed via explicit end-offset requests to the broker.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "When the reader is in ACTIVE_RESTORING, `restore()` now calls `maybeRefreshUnfetchedStandbyEndOffsets`, which collects the RESTORING standby changelogs the restore consumer is not fetching. At most once per task offset interval it asynchronously calls `adminClient.listOffsets(OffsetSpec.latest())` for dedicated changelogs and committed-offset lookups for source changelogs, then raises the stored end/limit offsets. These are explicit end-offset requests to the broker made while active tasks restore."
+        },
+        {
+          "id": "AC-2",
+          "text": "For source-topic optimized changelogs, the refreshed task-end-offset is derived from the committed offset of the source topic instead of the changelog end offset.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The refresh path splits unfetched standby changelogs using `changelogAsSource`. Source changelogs get their offsets from `listConsumerGroupOffsets` (committed offsets, requireStable), and the result raises their limit offset. Dedicated changelogs use `listOffsets` latest instead, so source-optimized changelogs take their refreshed end offset from the committed offset rather than the changelog end offset."
+        },
+        {
+          "id": "AC-3",
+          "text": "The end-offset refreshed during active restore is the value reported to the broker in the streams heartbeat, so the reported lag grows when the real lag grows.",
+          "drafted_method": "test",
+          "outcome": "cannot_tell",
+          "reason": "During active restore the change updates `storeMetadata.lastChangelogOffset` and `restoreEndOffset` for unfetched standby changelogs. The diff does not show that `logicalChangelogEndOffsets()` or the heartbeat's end-offset snapshot actually reads these fields, and no test checks the value reported to the broker."
+        },
+        {
+          "id": "AC-4",
+          "text": "Once the state updater transitions back to 'standby updating' mode, no additional end-offset requests are sent; end offsets are again updated only from fetched record batches.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`maybeRefreshUnfetchedStandbyEndOffsets` returns immediately unless the state is ACTIVE_RESTORING, so no new admin end-offset requests are made in STANDBY_UPDATING. `transitToUpdateStandby` also discards any pending refresh without applying it, which leaves end offsets to the existing fetch-based path."
+        },
+        {
+          "id": "AC-5",
+          "text": "The end-offset requests do not block the state-updater thread and use a short RPC timeout.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The listOffsets and listConsumerGroupOffsets admin requests are sent asynchronously as KafkaFutures, and the restore loop calls get() only after isDone() returns true. The state-updater thread therefore never waits on these RPCs, which meets the rubric's asynchronous option even though no explicit short timeout is set."
+        },
+        {
+          "id": "AC-6",
+          "text": "A failed or timed-out end-offset request is ignored without failing the state updater or the task, and the task-end-offset is reported as unknown until a later refresh succeeds.",
+          "drafted_method": "test",
+          "outcome": "not_met",
+          "reason": "A failed or timed-out refresh is swallowed and does not fail the updater or the task, which satisfies the first half. But `refreshResult` returns an empty map on failure, so the logical end offsets stay at their last stale values; the code comment explicitly rejects reporting them as unknown, which contradicts the second half of the criterion."
+        },
+        {
+          "id": "AC-7",
+          "text": "The additional end-offset requests are sent infrequently, in line with the task offset reporting interval (default 60 seconds), and not on every state-updater loop iteration.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "`maybeRefreshUnfetchedStandbyEndOffsets` returns early unless `now - lastStandbyEndOffsetRefreshMs >= intervalMs`, where the interval comes from `streamsRebalanceData::taskOffsetIntervalMs`. It also skips while a previous request is still pending, so new admin requests go out at most once per task offset interval rather than on every state-updater loop iteration."
+        },
+        {
+          "id": "AC-8",
+          "text": "Behaviour of the classic rebalance protocol is unchanged.",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "The new admin-based standby end-offset refresh only runs when `taskOffsetIntervalMs` is non-negative. That value is set only when `streamsRebalanceData` is present (streams protocol) and otherwise defaults to -1, which returns early. The other edits (the `restore` early-return refactor, `setStandbyLimitOffset` extraction, the extra `now` parameter) preserve existing behaviour, so the classic protocol path is unaffected."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "chia7712",
+          "lucasbru"
+        ],
+        "bot_reviewers": [
+          "copilot-pull-request-reviewer[bot]"
+        ],
+        "ci": "green"
+      }
+    },
+    {
+      "pr": 24228,
+      "pr_url": "https://github.com/apache/kafka/pull/24228",
+      "story_key": "KAFKA-21507",
+      "story_url": "https://issues.apache.org/jira/browse/KAFKA-21507",
+      "diff_truncated": false,
+      "drafting_model": "claude-sonnet-5-5",
+      "verifier_model": "claude-opus-5-5",
+      "status": "checked",
+      "error": null,
+      "intent": "TaskMetadata#endOffsets(), exposed through ThreadMetadata via KafkaStreams#metadataForLocalThread(), must return the end offset for each topic-partition instead of the offset of the last record, so the value is correct even when the topic has offset holes such as transaction markers.",
+      "criteria": [
+        {
+          "id": "AC-1",
+          "text": "For a topic-partition with contiguous records, TaskMetadata#endOffsets() returns the end offset (one past the last record's offset), not the offset of the last record.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "pollPhase now sets each end offset to the consumer's next offset plus its current lag (the high watermark), instead of the last record's offset. For contiguous records this is one past the last record. The existing integration test's expectation changes from 9 to 10, and a new StreamThreadTest asserts the end offset is 10 when the partition's end offset is 10."
+        },
+        {
+          "id": "AC-2",
+          "text": "For a topic-partition containing offset holes (e.g. transaction markers at the end of the log), TaskMetadata#endOffsets() returns the actual end offset rather than a value derived from the last record's offset.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "The poll phase now sets each partition's end offset to its next offset plus the consumer's current lag, which is the high watermark or last stable offset, instead of the last record's offset. A new integration test produces three records transactionally, so the commit marker sits at offset 3, and expects end offset 4 under both at-least-once and exactly-once-v2."
+        },
+        {
+          "id": "AC-3",
+          "text": "The end offsets exposed via KafkaStreams#metadataForLocalThread() -> ThreadMetadata -> TaskMetadata reflect the corrected values for every topic-partition of each task.",
+          "drafted_method": "test",
+          "outcome": "met",
+          "reason": "StreamThread now sets each polled partition's end offset to the next offset plus the consumer's current lag, instead of the last record's offset. That value feeds the TaskMetadata that ThreadMetadata exposes. The integration test checks it through the KafkaStreams task metadata, both with a transaction marker (expects 4) and without (expects 10 instead of 9), and a unit test checks it through threadMetadata().activeTasks()."
+        },
+        {
+          "id": "AC-4",
+          "text": "The change corrects how end offsets are computed without altering the public signature of TaskMetadata#endOffsets().",
+          "drafted_method": "eval",
+          "outcome": "met",
+          "reason": "TaskMetadata#endOffsets() keeps its `Map<TopicPartition, Long> endOffsets()` signature; only the Javadoc changed. StreamThread now sets each end offset to the next offset plus the consumer's current lag (the high watermark or LSO) instead of the max polled record offset, which gives the true end offset."
+        }
+      ],
+      "passed": {
+        "non_author_approvals": [
+          "lucasbru"
+        ],
+        "bot_reviewers": [
+          "copilot-pull-request-reviewer[bot]"
+        ],
+        "ci": "green"
+      }
+    }
+  ]
+}
