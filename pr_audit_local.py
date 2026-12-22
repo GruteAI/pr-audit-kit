@@ -234,9 +234,17 @@ class Provider:
         """The model's text answer. Raises ProviderError when there is none."""
         if self.name == "anthropic":
             system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-            body = {"model": model, "max_tokens": max_tokens, "temperature": 0, "system": system,
+            # No sampling parameters: current Claude models reject temperature/top_p/top_k (HTTP 400). The
+            # drafts and grades are kept consistent by the prompts and the JSON format they require instead.
+            body = {"model": model, "max_tokens": max_tokens, "system": system,
                     "messages": [m for m in messages if m["role"] != "system"]}
             out = self._post(body, {"x-api-key": self.api_key, "anthropic-version": "2023-06-01"})
+            stop = out.get("stop_reason")
+            if stop == "max_tokens":
+                raise ProviderError(f"{model} ran out of room before finishing its answer (max_tokens)")
+            if stop == "refusal":
+                raise ProviderError(f"{model} declined to answer (refusal)")
+            # Thinking blocks (on by default on current models) are skipped: only the answer text is read.
             text = "".join(b.get("text", "") for b in out.get("content") or [] if b.get("type") == "text")
         else:
             body = {"model": model, "max_completion_tokens": max_tokens, "messages": messages,
@@ -279,7 +287,7 @@ def grade_item(p: Provider, item: Dict[str, Any], draft_model: str, grade_model:
         if not story.strip():
             raise AuditError("the bundle has no story text for this pull request")
         step = "the draft"
-        reply = p.chat(draft_model, draft_messages(item.get("story_key") or "", story), 3000)
+        reply = p.chat(draft_model, draft_messages(item.get("story_key") or "", story), 16000)
         d = answer_object(reply, ["intent", "criteria"])
         if d is None:
             raise AuditError("the draft could not be read")
@@ -290,7 +298,7 @@ def grade_item(p: Provider, item: Dict[str, Any], draft_model: str, grade_model:
             messages = criterion_messages(draft["intent"], as_eval(crit), diff)
             parsed = None
             for _attempt in range(2):  # one correction turn, as the SaaS verifier does
-                content = p.chat(grade_model, messages, 2048)
+                content = p.chat(grade_model, messages, 16000)
                 parsed = answer_object(content, ["verdict", "reason"])
                 if parsed is not None:
                     break

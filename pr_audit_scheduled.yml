@@ -65,7 +65,7 @@ jobs:
       SCRIPTS_DIR: .github/pr-audit
       # SHA-256 of the two scripts as published by GruteAI. The job stops if either file differs.
       EXPORT_SHA256: "832af9351f9b097289d9ad34842cf4e80910c77a2da9ed1e15f3a99d3792f586"
-      LOCAL_SHA256: "ae87e4f6190514b30f381056c5d0ff8ca2304d18526ad4bfcbc9e3968fc14ba7"
+      LOCAL_SHA256: "78ea46fdb3adb007eb22f9da2ac417a5c857d6cb2b862e5350c6a931a6a9b920"
     steps:
       - uses: actions/checkout@v6.0.2
         with:
