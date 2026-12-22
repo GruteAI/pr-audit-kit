@@ -1,0 +1,146 @@
+# GruteAI PR audit, run on a schedule in YOUR OWN CI with YOUR OWN model key. Nothing is sent to GruteAI.
+#
+# A template you copy into your own repository. It is not a GruteAI deployment and
+# GruteAI never sees it run: it runs on your GitHub Actions runner, reads your repository with the job's
+# own read-only GITHUB_TOKEN, calls only your model provider with your key, and keeps the result in this
+# run's artifact in your repository. docs/gtm/BUILD_AGENT_PR_AUDIT.md (door 2) explains it.
+#
+# Set up (once)
+#   1. Copy pr_audit_export.py and pr_audit_local.py, unchanged, to .github/pr-audit/ in your repository
+#      and this file to .github/workflows/pr-audit.yml. Read all three before you commit them.
+#      The job checks both scripts against the SHA-256 values below and stops on any mismatch, so an
+#      edited or replaced script never runs. If you change a script on purpose, change its hash here too.
+#   2. Repository secret (Settings > Secrets and variables > Actions):
+#        ANTHROPIC_API_KEY   or   OPENAI_API_KEY      your own model key (exactly one)
+#        JIRA_TOKEN (+ JIRA_EMAIL on Jira Cloud)      only for PR_AUDIT_STORY_SOURCE=jira
+#   3. Repository variables:
+#        PR_AUDIT_DRAFT_MODEL, PR_AUDIT_GRADE_MODEL   two DIFFERENT models (the script refuses one model)
+#        PR_AUDIT_PROVIDER                            anthropic or openai
+#        PR_AUDIT_STORY_SOURCE                        jira | github-issues | stories-csv
+#        PR_AUDIT_JIRA_URL                            with jira: https://your-site.atlassian.net
+#        PR_AUDIT_STORIES_CSV                         with stories-csv: a path in this repository
+#
+# What runs
+#   - Weekly (Monday 06:00 UTC) or on demand (Actions > PR audit > Run workflow).
+#   - pr_audit_export.py --since <the previous weekly run's date: 7 days back> --limit 30. On a manual run you
+#     can pass `since` (YYYY-MM-DD), for example to cover a week whose run failed. The window is by day, so a
+#     pull request merged on the boundary day can appear in two consecutive read-outs.
+#   - pr_audit_local.py --yes --results: drafts criteria with one model, grades with another.
+#   - Uploads ONLY readout.md and results.json (no diff text in either) as this run's artifact. The bundle
+#     (which holds the diffs) stays in the runner's temp folder and is deleted at the end of the job; it is
+#     never uploaded.
+#   - Fails, never guesses: a hash mismatch, a missing model, story source or key, or a week with no merged
+#     pull request carrying a story key all stop the job with the reason in the log.
+#
+# Draft criteria, not approved. Retrospective, not verified. verified=false.
+# The template itself is free.
+
+name: PR audit (self-run)
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Audit pull requests merged on or after this date (YYYY-MM-DD). Empty: 7 days back."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: pr-audit-self-run
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SCRIPTS_DIR: .github/pr-audit
+      # SHA-256 of the two scripts as published by GruteAI. The job stops if either file differs.
+      EXPORT_SHA256: "832af9351f9b097289d9ad34842cf4e80910c77a2da9ed1e15f3a99d3792f586"
+      LOCAL_SHA256: "ae87e4f6190514b30f381056c5d0ff8ca2304d18526ad4bfcbc9e3968fc14ba7"
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check both scripts against their pinned SHA-256
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$EXPORT_SHA256" "$SCRIPTS_DIR/pr_audit_export.py" \
+                            "$LOCAL_SHA256" "$SCRIPTS_DIR/pr_audit_local.py" > "$RUNNER_TEMP/pins.sha256"
+          sha256sum --check --strict "$RUNNER_TEMP/pins.sha256"
+
+      - name: Export the pull requests merged since the last run (read only, nothing uploaded)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          SINCE_INPUT: ${{ github.event.inputs.since }}
+          STORY_SOURCE: ${{ vars.PR_AUDIT_STORY_SOURCE }}
+          JIRA_URL: ${{ vars.PR_AUDIT_JIRA_URL }}
+          STORIES_CSV: ${{ vars.PR_AUDIT_STORIES_CSV }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          since="${SINCE_INPUT:-}"
+          if [ -z "$since" ]; then
+            since="$(date -u -d '7 days ago' +%Y-%m-%d)"
+          fi
+          if ! printf '%s' "$since" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            echo "since must be YYYY-MM-DD, got: $since" >&2; exit 1
+          fi
+          case "${STORY_SOURCE:-}" in
+            jira)
+              [ -n "${JIRA_URL:-}" ] || { echo "set the PR_AUDIT_JIRA_URL variable" >&2; exit 1; }
+              story_args=(--jira-url "$JIRA_URL") ;;
+            github-issues)
+              story_args=(--github-issues) ;;
+            stories-csv)
+              [ -f "${STORIES_CSV:-}" ] || { echo "PR_AUDIT_STORIES_CSV is not a file in this repository" >&2; exit 1; }
+              story_args=(--stories-csv "$STORIES_CSV") ;;
+            *)
+              echo "set the PR_AUDIT_STORY_SOURCE variable to jira, github-issues or stories-csv" >&2; exit 1 ;;
+          esac
+          echo "Auditing pull requests merged on or after $since"
+          python3 "$SCRIPTS_DIR/pr_audit_export.py" --repo "$REPO" --since "$since" --limit 30 \
+            "${story_args[@]}" --out "$RUNNER_TEMP/pr_audit_bundle.json"
+
+      - name: Draft and grade with your own model key (only your model provider is called)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PROVIDER: ${{ vars.PR_AUDIT_PROVIDER }}
+          DRAFT_MODEL: ${{ vars.PR_AUDIT_DRAFT_MODEL }}
+          GRADE_MODEL: ${{ vars.PR_AUDIT_GRADE_MODEL }}
+        run: |
+          set -euo pipefail
+          for v in PROVIDER DRAFT_MODEL GRADE_MODEL; do
+            [ -n "${!v:-}" ] || { echo "set the PR_AUDIT_$v variable" >&2; exit 1; }
+          done
+          mkdir -p "$RUNNER_TEMP/out"
+          python3 "$SCRIPTS_DIR/pr_audit_local.py" "$RUNNER_TEMP/pr_audit_bundle.json" --yes \
+            --provider "$PROVIDER" --draft-model "$DRAFT_MODEL" --grade-model "$GRADE_MODEL" \
+            --out "$RUNNER_TEMP/out/readout.md" --results "$RUNNER_TEMP/out/results.json"
+
+      - name: Keep only the read-out and results (no diff, no bundle)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: pr-audit-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/out/readout.md
+            ${{ runner.temp }}/out/results.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Delete the bundle
+        if: always()
+        run: rm -f "$RUNNER_TEMP/pr_audit_bundle.json"
